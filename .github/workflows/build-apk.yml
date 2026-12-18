@@ -1,0 +1,80 @@
+name: Build Android APK & Publish Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build & Release Krais Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --no-daemon
+
+      - name: Build Debug & Release APKs
+        run: gradle assembleDebug assembleRelease --no-daemon
+
+      - name: Sign Release APK for direct Android installation
+        run: |
+          KEYSTORE=/tmp/krais-release.jks
+          keytool -genkeypair -v -keystore "$KEYSTORE" -alias krais \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass kraispass123 -keypass kraispass123 \
+            -dname "CN=Krais Rack Lens, O=IgnacioColun, C=CL"
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          ZIPALIGN=$(find "$ANDROID_HOME/build-tools" -name "zipalign" | sort -V | tail -n 1)
+
+          RAW_RELEASE="app/build/outputs/apk/release/app-release-unsigned.apk"
+          ALIGNED="app/build/outputs/apk/release/app-release-aligned.apk"
+          FINAL_APK="Krais-v1.0.0.apk"
+
+          "$ZIPALIGN" -f -p 4 "$RAW_RELEASE" "$ALIGNED"
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias krais \
+            --ks-pass pass:kraispass123 --key-pass pass:kraispass123 \
+            --out "$FINAL_APK" "$ALIGNED"
+          "$APKSIGNER" verify "$FINAL_APK"
+          ls -lh "$FINAL_APK"
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Krais-Android-APK
+          path: Krais-v1.0.0.apk
+
+      - name: Publish GitHub Release with downloadable APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: "Krais v1.0.0 — Android APK (Interactive Rack Lens)"
+          body: |
+            ## Krais v1.0.0 para Android 📱
+
+            Descarga directa del instalador **`.apk`** para llevar en tu teléfono en terreno:
+
+            - 📸 **Captura y almacenamiento local persistente:** Guarda las fotos de tus racks, puertos, VLANs, IPs, oficinas y preferencias en SQLite (Room) + DataStore dentro del teléfono.
+            - 🎛️ **Tira Rápida (4–48P) + Toque Boca a Boca:** Marca zonas táctiles sobre switches y patch panels en segundos.
+            - 📡 **Ping ICMP nativo + Sonda TCP:** Ejecuta `ping` directo desde el celular sin servidores externos, con gráfico *sparkline* y modo continuo.
+            - 🏷️ **NFC nativo y QR offline:** Graba etiquetas NFC `krais://rack/...` que abren Krais directo en el gabinete y genera etiquetas PNG imprimibles con código QR.
+          files: Krais-v1.0.0.apk

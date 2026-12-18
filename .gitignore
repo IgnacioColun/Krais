@@ -1,5 +1,12 @@
-# Local LAN workspace sync & OS files
-data/team-workspace.json
-*.log
+*.iml
+.gradle/
+/local.properties
+/.idea/
 .DS_Store
-Thumbs.db
+/build/
+/app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.keystore
+*.jks

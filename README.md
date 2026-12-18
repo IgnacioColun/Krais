@@ -1,181 +1,111 @@
 <div align="center">
-  <img src="assets/icons/icon.svg" alt="Krais Logo" width="84" height="84">
-  <h1>Krais — Interactive Rack Lens</h1>
-  <p><strong>Mapeador Visual de Racks, Patch Panels y Switches con Zonas Táctiles, NFC, QR y Ping Directo desde el Celular</strong></p>
+  <img src="docs/krais-logo.png" alt="Krais App Icon" width="92" height="92">
+  <h1>Krais — Interactive Rack Lens (App Nativa Android)</h1>
+  <p><strong>Aplicación móvil instalable (.apk) para mapear racks, patch panels y switches con zonas táctiles, almacenamiento local persistente, etiquetas NFC/QR y Ping ICMP directo desde el celular.</strong></p>
   <p>
-    <a href="https://ignaciocolun.github.io/Krais/">🌐 Abrir Demo en Vivo (Móvil / PWA)</a> ·
-    <a href="docs/GUIA-MOVIL-Y-NFC.md">📱 Guía Móvil y NFC</a> ·
-    <a href="docs/GUIA-AGENTE-PING.md">📡 Guía Agente Ping LAN</a>
+    <a href="https://github.com/IgnacioColun/Krais/releases/latest"><strong>⬇️ Descargar APK para Android (Última Versión)</strong></a> ·
+    <a href="docs/GUIA-INSTALACION-Y-USO.md">📱 Guía Completa de Instalación y Uso</a>
   </p>
 </div>
 
 ---
 
+<div align="center">
+  <img src="docs/demo-rack-preview.png" alt="Krais Interactive Rack Lens Preview" width="760">
+</div>
+
 ## ¿Qué problema resuelve Krais?
 
-Cuando estás frente a un gabinete de comunicaciones con decenas o cientos de cables patch, buscar en una planilla Excel o PDF antiguo a qué oficina o equipo corresponde el puerto `Gi1/0/14` hace perder demasiado tiempo.
+Cuando estás frente a un rack o switch con decenas de cables, buscar en una planilla Excel o PDF antiguo a qué oficina o equipo corresponde cada puerto hace perder demasiado tiempo.
 
-**Krais reemplaza los diagramas estáticos que nadie actualiza por una interfaz visual e instantánea:**
+**Krais es una app nativa Android diseñada para trabajo en terreno, 100% offline:**
 
-1. **Fotografía una sola vez:** Toma una foto con tu celular del rack, patch panel o switch (o súbela desde galería).
-2. **Marca las bocas en segundos:** Usa la **Tira Rápida (8 / 12 / 16 / 24 / 48 puertos)** con disposición de 1 fila o 2 filas alternadas (como switches Cisco/Aruba/Ubiquiti) o toca boca por boca.
-3. **Opera en terreno con una mano:** Abre el rack desde tu celular (o acerca el teléfono a la **etiqueta NFC / QR** pegada en la puerta del gabinete), toca cualquier puerto sobre la foto y ve al instante **VLAN, IP, equipo conectado, oficina, cable, PoE** y un botón para **hacer Ping directo al nodo**.
-
----
-
-## Características Principales
-
-- **Visor Táctil Interactive Rack Lens:** Pan con un dedo, *pinch-to-zoom* con dos dedos, enfoque automático al puerto buscado y soporte 100% móvil (Bottom Sheet) y escritorio (Panel NOC lateral).
-- **Coloración Dual + Filtros:** Alterna en un toque entre ver los puertos coloreados por **Estado** (`Activo`, `Caído`, `Trunk`, `Libre`) o por **VLAN** (`Corporativa`, `VoIP`, `Wi-Fi`, `CCTV`, `DMZ`, `Gestión`).
-- **Trazado Patch Panel ↔ Switch:** Vincula la boca del Patch Panel con el puerto físico del Switch para saltar entre ambos con un clic.
-- **Buscador Global Instantáneo:** Busca `"Impresora"`, `"192.168.30"`, `"Contabilidad"` o `"VLAN 40"` entre todos tus gabinetes y Krais hace zoom directo hacia el puerto exacto.
-- **NFC + QR Integrados (sin librerías externas):**
-  - Enlace profundo único por rack y por puerto (`?rack=...&port=...`).
-  - Lectura y grabación directa de tags NFC (`Web NFC` en Chrome Android).
-  - Generador de **etiquetas PNG imprimibles con Código QR + ID NFC** 100% offline.
-- **Ping Directo y Sonda TCP:**
-  - **Con Agente Krais LAN (Windows / Linux / Raspberry Pi / Node):** Ping **ICMP real** (RTT mín/prom/máx, TTL, pérdida de paquetes, gráfico *sparkline* en vivo) y chequeo de puertos TCP (`22`, `80`, `443`, `3389`, `8080`).
-  - **Sin servidor (GitHub Pages / Offline):** Sonda Web HTTP/HTTPS directa y modo Demo interactivo claramente etiquetado en los racks de ejemplo.
-- **PWA Instalable & Offline-First:** Funciona sin internet en salas técnicas o subterráneos usando `IndexedDB` + `Service Worker`. Incluye modo **Oscuro NOC** y **Alto Contraste Día**.
+1. **Fotografía una sola vez con la cámara del celular:** Krais corrige la orientación EXIF, optimiza la imagen y la **almacena de forma permanente en el teléfono** (junto con 2 racks demo listos para explorar).
+2. **Marca zonas táctiles sobre cada boca en segundos:** Usa la **Tira Rápida (8 / 12 / 16 / 24 / 48 puertos)** en 1 o 2 filas alternadas, o toca puerto por puerto.
+3. **En terreno, toca o acerca tu celular al tag NFC:** Abre la vista del gabinete al instante, toca cualquier boca en la foto y ve **VLAN, IP, equipo conectado, oficina, cable y PoE**, además de un botón de **Ping ICMP nativo** y **Sonda TCP** directo desde el teléfono.
 
 ---
 
-## Cómo Descargarlo y Ponerlo en Marcha
+## Características Principales de la App Android
 
-### Opción 1: Uso Inmediato en el Celular vía GitHub Pages (Sin instalar nada)
-
-1. Abre desde Chrome (Android) o Safari (iPhone):
-   **`https://ignaciocolun.github.io/Krais/`**
-2. Instálalo como aplicación nativa en tu teléfono:
-   - **Android (Chrome):** Menú `⋮` → **Instalar aplicación** / **Agregar a pantalla principal**.
-   - **iPhone (Safari):** Botón **Compartir** `↑` → **Agregar a pantalla de inicio**.
-3. ¡Listo! Ya tienes los **2 racks demo** (`MDF-CORE-01` con 60 puertos y `IDF-BODEGA-02` con 26 puertos) listos para probar, y puedes crear tus propios racks con la cámara del celular.
-
----
-
-### Opción 2: Descargar desde GitHub para Red Local / Ping ICMP Real
-
-Si quieres usar **Ping ICMP real** a tus IPs privadas (`192.168.x.x`, `10.x.x.x`) y sincronizar tus racks entre varios celulares en la oficina sin depender de internet:
-
-#### Descarga el repositorio
-```bash
-git clone https://github.com/IgnacioColun/Krais.git
-cd Krais
-```
-*(O en GitHub haz clic en **`Code` → `Download ZIP`** y descomprime la carpeta).*
-
-#### Inicia el servidor + Agente Ping LAN (elige una de las 3 opciones sin dependencias)
-
-- **Windows (0 instalaciones requeridas):**
-  Haz doble clic en **`agent\iniciar-krais-windows.bat`** o ejecuta en PowerShell:
-  ```powershell
-  powershell -ExecutionPolicy Bypass -File .\agent\krais-agent.ps1 -Port 8787
-  ```
-- **Linux / Raspberry Pi / macOS / Android Termux (Python 3):**
-  ```bash
-  python3 agent/krais_agent.py --port 8787
-  ```
-- **Node.js (v18+):**
-  ```bash
-  node agent/krais-agent.mjs --port 8787
-  ```
-
-Al iniciar, la consola te mostrará la URL LAN exacta, por ejemplo:
-`Celular / LAN : http://192.168.1.50:8787`
-Abre esa dirección desde el navegador de tu celular conectado al Wi-Fi de la empresa y el indicador superior cambiará a **`Agente LAN`** (verde).
+- **Almacenamiento Local Permanente (`Room SQLite + Jetpack DataStore + Files`):**
+  - Todo lo que capturas (fotos de racks, mapas de puertos, VLANs, IPs, oficinas, notas) y toda tu configuración (tema, modo de color, parámetros de ping) queda guardado en la base de datos local del teléfono, incluso si borras la foto original de tu galería o trabajas sin internet en subterráneos.
+  - Incluye **Respaldo Portátil `.krais.json`** (exporta e importa tus racks con sus fotos incrustadas para migrar o compartir entre celulares).
+- **Visor Táctil Profesional (Jetpack Compose + Material 3):**
+  - *Pan* fluido con 1 dedo, *pinch-to-zoom* con 2 dedos, doble toque para acercar/ajustar y tema **Oscuro NOC** / **Alto Contraste Día**.
+  - Colorea las bocas por **Estado** (`Activo`, `Caído`, `Trunk`, `Libre`) o por **VLAN**, y filtra al instante.
+- **Ping ICMP Nativo + Sonda TCP en tu Bolsillo:**
+  - Ejecuta `/system/bin/ping` directo desde el chip Wi-Fi de tu Android (sin PC ni servidores puente), con **latencia RTT mín/prom/máx, pérdida de paquetes, TTL, gráfico *sparkline* en vivo, modo Ping Continuo** y prueba rápida de puertos TCP (`22`, `80`, `443`, `3389`, `8080`, `8291`).
+- **NFC Nativo + Escáner/Generador QR Offline:**
+  - Graba etiquetas NFC (`krais://rack/<id>`) directo desde Krais; al acercar tu celular al sticker del gabinete (incluso con la app cerrada) abre ese rack automáticamente.
+  - Genera etiquetas PNG con **Código QR + ID NFC** listas para imprimir y escanearlas con la cámara integrada (CameraX + ZXing).
 
 ---
 
-### Opción 3: Tu Propio Repositorio de Equipo (Cero Base de Datos)
+## Cómo Descargar e Instalar en tu Celular Android
 
-¿Quieres que todos los técnicos de tu empresa abran el mismo link y vean los racks reales de la oficina?
+1. Desde tu teléfono Android, abre la sección de **[Releases](https://github.com/IgnacioColun/Krais/releases/latest)** de este repositorio.
+2. Descarga el archivo **`Krais-v1.0.0.apk`**.
+3. Toca el archivo descargado en tus notificaciones o en la app *Archivos / Descargas*.
+4. Si Android solicita permiso por primera vez, habilita **"Instalar apps desconocidas"** para tu navegador o gestor de archivos.
+5. Toca **Instalar** y abre **Krais** desde tu cajón de aplicaciones.
 
-1. Haz **Fork** de este repositorio en tu cuenta u organización de GitHub.
-2. Mapea los racks desde tu celular o PC usando Krais.
-3. Ve a **Ajustes (`⚙️`) → Exportar Workspace (`.json`)**.
-4. Reemplaza el archivo `data/demo-racks.json` con tu JSON exportado y haz `push`.
-5. Activa **GitHub Pages** (`Settings → Pages → Branch: main / root`).
-
-Cualquier técnico que abra la URL cargará automáticamente toda tu infraestructura en su teléfono.
+> Consulta la guía paso a paso con capturas de flujo y consejos de NFC en [**`docs/GUIA-INSTALACION-Y-USO.md`**](docs/GUIA-INSTALACION-Y-USO.md).
 
 ---
 
-## Cómo Operar Krais (Paso a Paso)
+## Cómo Operar Krais
 
-### 1. Crear un Rack con la Cámara del Celular
-1. Toca el selector de rack arriba a la izquierda (ej. `MDF-CORE-01 ▾`).
-2. Completa **Nombre**, **Código** (ej. `IDF-PISO2`), **Ubicación** e **ID NFC** (opcional).
-3. Toca **`📷 Tomar foto con cámara`** (o elige una foto de tu galería). Krais optimiza y comprime la imagen automáticamente para ahorrar espacio.
-4. Toca **`Crear Rack y Mapear Puertos`**.
-
-### 2. Marcar Zonas Táctiles sobre los Puertos
-Cambia el botón superior de **`Terreno`** a **`Editor ON`**:
-- **`⊞ Tira Rápida 24/48P` (Recomendado para switches y patch panels):**
-  1. Selecciona cantidad (`4` a `48`), disposición (`1 fila` o `2 filas alternadas 1,2 / 3,4`), grupos (`1`, `2` o `4` bloques) y prefijo (`Gi1/0/` o `P`).
-  2. Arrastra el recuadro azul punteado sobre la fila de puertos en la foto y ajústalo desde la esquina inferior derecha.
-  3. Toca **`Generar Puertos`**: todos los conectores quedarán mapeados al instante.
-- **`➕ Tocar para Boca`:** Toca directamente cualquier punto de la imagen (ej. un puerto WAN o fibra aislado) para crear su zona y editar su ficha.
-- **`✋ Mover / Editar`:** Toca cualquier puerto para arrastrarlo, estirarlo o moverlo con precisión usando los botones de **Ajuste Fino** (`◀ ▲ ▼ ▶ -W +W -H +H`).
-
-### 3. Trabajo en Terreno
-1. Abre la vista del rack (o acerca tu celular a la etiqueta **NFC** / escanea el **QR** del gabinete con el botón QR arriba a la derecha).
-2. Haz *pinch-to-zoom* si necesitas ver más cerca y toca cualquier boca.
-3. En la ficha inferior verás:
-   - **Estado + VLAN + Equipo + Oficina + Cable + PoE + Notas**.
-   - **`🔀 Ir a [puerto]`** si el puerto del patch panel está vinculado al del switch.
-   - **`Hacer Ping`** (o **`Continuo: ON`**) para verificar conectividad en tiempo real.
+1. **Explora los racks incluidos:** Al abrir la app verás `MDF-CORE-01` (60 puertos mapeados) y `IDF-BODEGA-02` (26 puertos). Toca cualquier puerto para abrir la ficha técnica y probar el Ping.
+2. **Captura tu propio rack:** Toca el selector superior (`MDF-CORE-01 ▾`) → **`Tomar Foto`** (o **`Galería`**) → completa nombre/código/ubicación → **`Guardar Rack y Mapear`**.
+3. **Mapea puertos rápido:** Cambia el botón superior de `Terreno` a `Editor`:
+   - **`⊞ Tira 4–48P`**: Mueve y estira la caja azul sobre los puertos del switch o patch panel, elige cantidad y distribución (`1 fila` o `2x Alt`), y toca **`Generar`**.
+   - **`➕ Tocar Boca`**: Toca cualquier conector aislado en la foto para añadirlo y editar su ficha.
+   - **`✋ Seleccionar`**: Ajusta su ficha técnica o posición exacta con los botones de ajuste fino (`◀ ▲ ▼ ▶ -W +W -H +H`).
+4. **Etiqueta NFC / QR:** Toca el ícono **QR** en la barra superior para grabar el tag NFC del gabinete o descargar/compartir la tarjeta PNG imprimible.
 
 ---
 
-## Arquitectura del Proyecto
-
-```mermaid
-flowchart LR
-    Phone["📱 Celular / PWA (Terreno)"] -->|Tocar Puerto| Lens["Interactive Rack Lens (SVG/Canvas + Touch)"]
-    Phone -->|Leer Tag| NFC["NFC URI + QR Scanner Offline"]
-    Lens --> Store["IndexedDB + JSON Export/Import"]
-    Phone -->|Sonda Web Directa| Target["Dispositivos HTTP/HTTPS"]
-    Phone -->|API REST /api/ping & /api/tcp| Agent["Agente Krais LAN (PS1 / Python / Node)"]
-    Agent -->|ICMP Echo + TCP Socket| LAN["Switches, APs, Cámaras, Servidores"]
-```
+## Arquitectura del Proyecto (Kotlin + Jetpack Compose)
 
 ```text
-Krais/
-├── index.html                  # App PWA móvil y escritorio
-├── manifest.webmanifest        # Manifiesto instalable en Android/iOS
-├── sw.js                       # Service Worker para operación offline
-├── assets/
-│   ├── icons/                  # Íconos SVG y PNG (180, 192, 512 px)
-│   └── demo/                   # Elevaciones vectoriales de racks de ejemplo
+app/src/main/java/cl/krais/racklens/
+├── KraisApplication.kt                   # Inicialización de Repository y DataStore
+├── MainActivity.kt                       # Host Compose + NFC Foreground Dispatch + Deep Links
 ├── data/
-│   └── demo-racks.json         # Dataset inicial pre-mapeado (86 puertos)
-├── css/
-│   └── styles.css              # Sistema visual NOC Oscuro / Día + Bottom Sheet móvil
-├── js/
-│   ├── app.js                  # Controlador principal y modales
-│   ├── lens.js                 # Motor táctil pinch/pan/zoom + editor + Tira Rápida
-│   ├── store.js                # IndexedDB, compresión de cámara, JSON y Sync LAN
-│   ├── ping.js                 # Motor Ping (Agente ICMP / Sonda Web / Demo) + Sparkline
-│   ├── nfc.js                  # Web NFC, enlaces profundos, cámara QR y etiquetas PNG
-│   ├── qrcode.js               # Generador QR ISO-18004 puro en JS (100% offline)
-│   └── demo-seed.js            # Respaldo local para apertura directa sin servidor
-├── agent/
-│   ├── krais-agent.ps1         # Agente LAN cero-instalación para Windows PowerShell
-│   ├── krais_agent.py          # Agente LAN cero-dependencias para Python 3 / Linux / Pi
-│   ├── krais-agent.mjs         # Agente LAN cero-dependencias para Node.js
-│   └── iniciar-krais-windows.bat
-└── docs/
-    ├── GUIA-MOVIL-Y-NFC.md     # Guía detallada para celular, PWA, NFC y QR
-    └── GUIA-AGENTE-PING.md     # Guía técnica del Agente Ping ICMP y TCP
+│   ├── db/KraisDatabase.kt               # SQLite Room (RackEntity, PortEntity, RackDao)
+│   ├── model/KraisModels.kt              # Modelos, MatrixGenerator, DeepLinkParser, DTOs JSON
+│   └── repository/
+│       ├── RackRepository.kt             # Persistencia de fotos locales (EXIF/JPEG), Room y Backups
+│       └── SettingsDataStore.kt          # Preferencias persistentes (Tema, Color, Ping, Rack activo)
+├── network/
+│   └── PingEngine.kt                     # Ping ICMP nativo (/system/bin/ping) + TCP Socket Probe
+├── nfc/
+│   └── NfcQrHelper.kt                    # Lectura/escritura NDEF NFC + QR Bitmap + CameraX Decoder
+└── ui/
+    ├── RackLensViewModel.kt              # Estado reactivo unificado
+    ├── theme/Theme.kt                    # Paleta Material 3 NOC Oscuro / Alto Contraste Día
+    ├── components/
+    │   ├── InteractiveRackCanvas.kt      # Lienzo táctil pinch/pan/zoom + hotspots + Tira Rápida
+    │   ├── PortInspectorSheet.kt         # Bottom Sheet de puerto, Ping en vivo y Editor de ficha
+    │   └── DialogsAndSheets.kt           # Gestor de Racks/Cámara, NFC/QR, Buscador y Respaldos
+    └── screens/RackLensScreen.kt         # Pantalla principal móvil
 ```
 
 ---
 
-## Documentación Adicional
+## Compilar desde Código Fuente (Opcional)
 
-- 📱 [**Guía Completa de Uso Móvil, PWA, Etiquetas NFC y QR**](docs/GUIA-MOVIL-Y-NFC.md)
-- 📡 [**Guía del Agente Ping LAN (ICMP Real, TCP y Sincronización)**](docs/GUIA-AGENTE-PING.md)
+Si clonas el repositorio para modificarlo en **Android Studio** (Ladybug / Jellyfish o superior):
+
+```bash
+git clone https://github.com/IgnacioColun/Krais.git
+```
+
+1. Abre la carpeta `Krais` en **Android Studio** (JDK 17, Android SDK 35).
+2. Ejecuta `./gradlew testDebugUnitTest` para correr los tests unitarios.
+3. Compila e instala directo en tu teléfono por USB con `Run 'app'` o genera el paquete con `./gradlew assembleRelease`.
 
 ## Licencia
 
-Distribuido bajo licencia **MIT**. Consulta [`LICENSE`](LICENSE) para más información.
+Distribuido bajo licencia **MIT** ([`LICENSE`](LICENSE)).
