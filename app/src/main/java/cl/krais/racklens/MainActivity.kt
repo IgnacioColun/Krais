@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
                 val res = NfcQrHelper.writeNdefTag(tag, pendingWriteUri)
                 viewModel.setPendingNfcWriteUri(null)
                 res.onSuccess {
-                    viewModel.showToast("✅ Etiqueta NFC grabada correctamente")
+                    viewModel.showToast("Etiqueta NFC grabada correctamente")
                 }.onFailure { err ->
                     viewModel.showToast("Error al grabar NFC: ${err.message}")
                 }

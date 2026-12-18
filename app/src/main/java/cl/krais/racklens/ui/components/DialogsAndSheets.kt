@@ -42,9 +42,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -146,7 +148,7 @@ fun RacksManagerDialog(
     ) { ok ->
         if (ok && pendingCameraUri != null) {
             pickedPhotoUri = pendingCameraUri
-            photoStatus = "✅ Foto capturada lista para guardar"
+            photoStatus = "Foto capturada lista para guardar"
         }
     }
 
@@ -169,7 +171,7 @@ fun RacksManagerDialog(
     ) { uri ->
         if (uri != null) {
             pickedPhotoUri = uri
-            photoStatus = "✅ Imagen elegida de galería"
+            photoStatus = "Imagen elegida de galería"
         }
     }
 
@@ -293,7 +295,7 @@ fun RacksManagerDialog(
                     HorizontalDivider(color = kc.border)
 
                     Text(
-                        text = if (editingRackId == null) "➕ Nuevo Rack / Switch desde Foto" else "✏️ Editando Rack",
+                        text = if (editingRackId == null) "Nuevo Rack / Switch desde Foto" else "Editando Rack",
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
                         color = kc.textPrimary
@@ -876,7 +878,7 @@ fun SettingsBackupDialog(
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(json.toByteArray(Charsets.UTF_8))
                     }
-                    onShowToast("✅ Respaldo completo exportado")
+                    onShowToast("Respaldo completo exportado")
                 } catch (e: Exception) {
                     onShowToast("Error al exportar: ${e.message}")
                 }
@@ -956,12 +958,14 @@ fun SettingsBackupDialog(
                             FilterChip(
                                 selected = settings.themeMode == AppThemeMode.DARK_NOC,
                                 onClick = { onChangeTheme(AppThemeMode.DARK_NOC) },
-                                label = { Text("🌙 Oscuro NOC") }
+                                leadingIcon = { Icon(Icons.Default.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text("Oscuro NOC") }
                             )
                             FilterChip(
                                 selected = settings.themeMode == AppThemeMode.DAYLIGHT,
                                 onClick = { onChangeTheme(AppThemeMode.DAYLIGHT) },
-                                label = { Text("☀️ Alto Contraste Día") }
+                                leadingIcon = { Icon(Icons.Default.LightMode, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text("Alto Contraste Día") }
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

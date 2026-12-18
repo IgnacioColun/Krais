@@ -69,12 +69,12 @@ jobs:
           tag_name: v1.0.0
           name: "Krais v1.0.0 — Android APK (Interactive Rack Lens)"
           body: |
-            ## Krais v1.0.0 para Android 📱
+            ## Krais v1.0.0 para Android
 
             Descarga directa del instalador **`.apk`** para llevar en tu teléfono en terreno:
 
-            - 📸 **Captura y almacenamiento local persistente:** Guarda las fotos de tus racks, puertos, VLANs, IPs, oficinas y preferencias en SQLite (Room) + DataStore dentro del teléfono.
-            - 🎛️ **Tira Rápida (4–48P) + Toque Boca a Boca:** Marca zonas táctiles sobre switches y patch panels en segundos.
-            - 📡 **Ping ICMP nativo + Sonda TCP:** Ejecuta `ping` directo desde el celular sin servidores externos, con gráfico *sparkline* y modo continuo.
-            - 🏷️ **NFC nativo y QR offline:** Graba etiquetas NFC `krais://rack/...` que abren Krais directo en el gabinete y genera etiquetas PNG imprimibles con código QR.
+            - **Captura y almacenamiento local persistente:** Guarda las fotos de tus racks, puertos, VLANs, IPs, oficinas y preferencias en SQLite (Room) + DataStore dentro del teléfono.
+            - **Tira Rápida (4–48P) + Toque Boca a Boca:** Marca zonas táctiles sobre switches y patch panels en segundos.
+            - **Ping ICMP nativo + Sonda TCP:** Ejecuta `ping` directo desde el celular sin servidores externos, con gráfico *sparkline* y modo continuo.
+            - **NFC nativo y QR offline:** Graba etiquetas NFC `krais://rack/...` que abren Krais directo en el gabinete y genera etiquetas PNG imprimibles con código QR.
           files: Krais-v1.0.0.apk

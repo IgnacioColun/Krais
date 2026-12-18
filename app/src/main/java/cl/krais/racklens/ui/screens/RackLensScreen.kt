@@ -24,11 +24,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -281,17 +288,20 @@ fun RackLensScreen(viewModel: RackLensViewModel) {
                                 FilterChip(
                                     selected = state.editorTool == EditorTool.SELECT,
                                     onClick = { viewModel.setEditorTool(EditorTool.SELECT) },
-                                    label = { Text("✋ Seleccionar", fontSize = 11.sp) }
+                                    leadingIcon = { Icon(Icons.Default.TouchApp, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                                    label = { Text("Seleccionar", fontSize = 11.sp) }
                                 )
                                 FilterChip(
                                     selected = state.editorTool == EditorTool.PLACE,
                                     onClick = { viewModel.setEditorTool(EditorTool.PLACE) },
-                                    label = { Text("➕ Tocar Boca", fontSize = 11.sp) }
+                                    leadingIcon = { Icon(Icons.Default.AddCircleOutline, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                                    label = { Text("Tocar Boca", fontSize = 11.sp) }
                                 )
                                 FilterChip(
                                     selected = state.editorTool == EditorTool.MATRIX,
                                     onClick = { viewModel.setEditorTool(EditorTool.MATRIX) },
-                                    label = { Text("⊞ Tira 4–48P", fontSize = 11.sp) }
+                                    leadingIcon = { Icon(Icons.Default.GridOn, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                                    label = { Text("Tira 4-48P", fontSize = 11.sp) }
                                 )
                             }
 
@@ -374,10 +384,10 @@ fun RackLensScreen(viewModel: RackLensViewModel) {
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    NudgeBtn("◀") { viewModel.nudgeSelectedPort(-0.3f, 0f, 0f, 0f) }
-                                    NudgeBtn("▲") { viewModel.nudgeSelectedPort(0f, -0.3f, 0f, 0f) }
-                                    NudgeBtn("▼") { viewModel.nudgeSelectedPort(0f, 0.3f, 0f, 0f) }
-                                    NudgeBtn("▶") { viewModel.nudgeSelectedPort(0.3f, 0f, 0f, 0f) }
+                                    NudgeIconBtn(Icons.Default.KeyboardArrowLeft, "Izquierda") { viewModel.nudgeSelectedPort(-0.3f, 0f, 0f, 0f) }
+                                    NudgeIconBtn(Icons.Default.KeyboardArrowUp, "Arriba") { viewModel.nudgeSelectedPort(0f, -0.3f, 0f, 0f) }
+                                    NudgeIconBtn(Icons.Default.KeyboardArrowDown, "Abajo") { viewModel.nudgeSelectedPort(0f, 0.3f, 0f, 0f) }
+                                    NudgeIconBtn(Icons.Default.KeyboardArrowRight, "Derecha") { viewModel.nudgeSelectedPort(0.3f, 0f, 0f, 0f) }
                                     NudgeBtn("-W") { viewModel.nudgeSelectedPort(0f, 0f, -0.3f, 0f) }
                                     NudgeBtn("+W") { viewModel.nudgeSelectedPort(0f, 0f, 0.3f, 0f) }
                                     NudgeBtn("-H") { viewModel.nudgeSelectedPort(0f, 0f, 0f, -0.3f) }
@@ -549,6 +559,25 @@ private fun MiniHudPill(label: String, active: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 9.dp, vertical = 4.dp)
     ) {
         Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = kc.textPrimary)
+    }
+}
+
+@Composable
+private fun NudgeIconBtn(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    val kc = LocalKraisColors.current
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(kc.bgCard)
+            .border(1.dp, kc.border, RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = kc.textPrimary, modifier = Modifier.size(16.dp))
     }
 }
 

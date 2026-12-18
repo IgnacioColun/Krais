@@ -3,8 +3,8 @@
   <h1>Krais — Interactive Rack Lens (App Nativa Android)</h1>
   <p><strong>Aplicación móvil instalable (.apk) para mapear racks, patch panels y switches con zonas táctiles, almacenamiento local persistente, etiquetas NFC/QR y Ping ICMP directo desde el celular.</strong></p>
   <p>
-    <a href="https://github.com/IgnacioColun/Krais/releases/latest"><strong>⬇️ Descargar APK para Android (Última Versión)</strong></a> ·
-    <a href="docs/GUIA-INSTALACION-Y-USO.md">📱 Guía Completa de Instalación y Uso</a>
+    <a href="https://github.com/IgnacioColun/Krais/releases/latest"><strong>Descargar APK para Android (Última Versión)</strong></a> ·
+    <a href="docs/GUIA-INSTALACION-Y-USO.md">Guía Completa de Instalación y Uso</a>
   </p>
 </div>
 
@@ -57,11 +57,11 @@ Cuando estás frente a un rack o switch con decenas de cables, buscar en una pla
 ## Cómo Operar Krais
 
 1. **Explora los racks incluidos:** Al abrir la app verás `MDF-CORE-01` (60 puertos mapeados) y `IDF-BODEGA-02` (26 puertos). Toca cualquier puerto para abrir la ficha técnica y probar el Ping.
-2. **Captura tu propio rack:** Toca el selector superior (`MDF-CORE-01 ▾`) → **`Tomar Foto`** (o **`Galería`**) → completa nombre/código/ubicación → **`Guardar Rack y Mapear`**.
+2. **Captura tu propio rack:** Toca el selector superior (`MDF-CORE-01`) → **`Tomar Foto`** (o **`Galería`**) → completa nombre/código/ubicación → **`Guardar Rack y Mapear`**.
 3. **Mapea puertos rápido:** Cambia el botón superior de `Terreno` a `Editor`:
-   - **`⊞ Tira 4–48P`**: Mueve y estira la caja azul sobre los puertos del switch o patch panel, elige cantidad y distribución (`1 fila` o `2x Alt`), y toca **`Generar`**.
-   - **`➕ Tocar Boca`**: Toca cualquier conector aislado en la foto para añadirlo y editar su ficha.
-   - **`✋ Seleccionar`**: Ajusta su ficha técnica o posición exacta con los botones de ajuste fino (`◀ ▲ ▼ ▶ -W +W -H +H`).
+   - **`Tira 4-48P`**: Mueve y estira la caja azul sobre los puertos del switch o patch panel, elige cantidad y distribución (`1 fila` o `2x Alt`), y toca **`Generar`**.
+   - **`Tocar Boca`**: Toca cualquier conector aislado en la foto para añadirlo y editar su ficha.
+   - **`Seleccionar`**: Ajusta su ficha técnica o posición exacta con los botones de ajuste fino (`-W +W -H +H` y flechas direccionales).
 4. **Etiqueta NFC / QR:** Toca el ícono **QR** en la barra superior para grabar el tag NFC del gabinete o descargar/compartir la tarjeta PNG imprimible.
 
 ---
