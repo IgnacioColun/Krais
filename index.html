@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0F172A">
+  <meta name="description" content="Krais — Mapeador Visual de Racks y Puertos (Interactive Rack Lens) con zonas táctiles, NFC, QR y Ping directo desde el celular.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Krais">
+  <title>Krais · Interactive Rack Lens</title>
+
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/styles.css">
+
+  <script defer src="js/demo-seed.js"></script>
+  <script defer src="js/qrcode.js"></script>
+  <script defer src="js/store.js"></script>
+  <script defer src="js/ping.js"></script>
+  <script defer src="js/nfc.js"></script>
+  <script defer src="js/lens.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Compact Mobile-First Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-chip" title="Krais Interactive Rack Lens">
+          <img src="assets/icons/icon.svg" alt="Krais" class="brand-logo">
+          <div class="brand-text">
+            <span class="brand-name">Krais</span>
+            <span class="agent-pill" id="agentStatusBadge" title="Estado de conectividad para Ping">
+              <span class="dot"></span>
+              <span id="agentStatusText">Local</span>
+            </span>
+          </div>
+        </div>
+
+        <button type="button" class="rack-selector-btn" id="btnOpenRacks" aria-label="Cambiar o crear rack">
+          <span class="rack-selector-code" id="activeRackCode">Cargando…</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn" id="btnGlobalSearch" title="Buscar IP, VLAN, oficina o equipo" aria-label="Buscar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+        </button>
+
+        <button type="button" class="icon-btn" id="btnOpenNfc" title="NFC / QR del gabinete" aria-label="NFC y QR">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 14h2v7h-7v-2"/></svg>
+        </button>
+
+        <button type="button" class="mode-toggle-btn" id="btnToggleMode" title="Alternar entre Modo Terreno y Modo Editor">
+          <span id="modeToggleLabel">Terreno</span>
+        </button>
+
+        <button type="button" class="icon-btn" id="btnOpenSettings" title="Ajustes, Ping LAN y Respaldos" aria-label="Ajustes">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.84 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Split Workspace -->
+    <main class="workspace">
+      <!-- Interactive Rack Lens Area -->
+      <section class="lens-container" aria-label="Visor interactivo de rack">
+        <!-- Floating Filter & Color HUD -->
+        <div class="lens-hud-top">
+          <div class="chip-scroll" id="filterChips">
+            <button type="button" class="filter-chip is-active" data-filter="all">Todos <span class="chip-count" id="countAll">0</span></button>
+            <button type="button" class="filter-chip" data-filter="active"><span class="led led-active"></span>Activos <span class="chip-count" id="countActive">0</span></button>
+            <button type="button" class="filter-chip" data-filter="down"><span class="led led-down"></span>Caídos <span class="chip-count" id="countDown">0</span></button>
+            <button type="button" class="filter-chip" data-filter="trunk"><span class="led led-trunk"></span>Trunk <span class="chip-count" id="countTrunk">0</span></button>
+            <button type="button" class="filter-chip" data-filter="reserved"><span class="led led-reserved"></span>Libres <span class="chip-count" id="countReserved">0</span></button>
+          </div>
+          <div class="hud-toggles">
+            <button type="button" class="mini-pill" id="btnColorBy" title="Colorear puertos por Estado o VLAN">Color: <strong id="colorByLabel">Estado</strong></button>
+            <button type="button" class="mini-pill is-on" id="btnToggleLabels" title="Mostrar u ocultar etiquetas">Etiquetas</button>
+          </div>
+        </div>
+
+        <!-- Editor Mode Toolbar -->
+        <div class="editor-bar" id="editorBar" hidden>
+          <div class="editor-tools-row">
+            <button type="button" class="editor-tool-btn is-active" data-tool="select">✋ Mover / Editar</button>
+            <button type="button" class="editor-tool-btn" data-tool="place">➕ Tocar para Boca</button>
+            <button type="button" class="editor-tool-btn" data-tool="matrix">⊞ Tira Rápida 24/48P</button>
+            <button type="button" class="editor-tool-btn" id="btnInstallPrompt" hidden>📲 Instalar App</button>
+          </div>
+
+          <!-- Fine Nudge Controls for Touch Precision when a port is selected -->
+          <div class="editor-nudge-row" id="editorNudgeRow" hidden>
+            <span class="nudge-title">Ajuste fino:</span>
+            <div class="nudge-group">
+              <button type="button" class="nudge-btn" data-nudge="left" title="Mover izquierda">◀</button>
+              <button type="button" class="nudge-btn" data-nudge="up" title="Mover arriba">▲</button>
+              <button type="button" class="nudge-btn" data-nudge="down" title="Mover abajo">▼</button>
+              <button type="button" class="nudge-btn" data-nudge="right" title="Mover derecha">▶</button>
+            </div>
+            <div class="nudge-group">
+              <button type="button" class="nudge-btn" data-nudge="w-" title="Angostar">-W</button>
+              <button type="button" class="nudge-btn" data-nudge="w+" title="Ensanchar">+W</button>
+              <button type="button" class="nudge-btn" data-nudge="h-" title="Acortar">-H</button>
+              <button type="button" class="nudge-btn" data-nudge="h+" title="Alargar">+H</button>
+            </div>
+            <button type="button" class="btn-primary-sm" id="btnEditorEditSelected">✏️ Editar datos</button>
+          </div>
+
+          <!-- Matrix / Row Generator Configurator -->
+          <div class="matrix-panel" id="matrixPanel" hidden>
+            <div class="matrix-panel-header">
+              <span>Arrastra y estira la caja azul sobre los puertos del switch o patch panel</span>
+              <button type="button" class="btn-primary-sm" id="btnApplyMatrix">Generar Puertos</button>
+            </div>
+            <div class="matrix-fields">
+              <label>Cantidad
+                <select id="mtxCount">
+                  <option value="4">4 puertos</option>
+                  <option value="6">6 puertos</option>
+                  <option value="8">8 puertos</option>
+                  <option value="12">12 puertos</option>
+                  <option value="16">16 puertos</option>
+                  <option value="24" selected>24 puertos</option>
+                  <option value="48">48 puertos</option>
+                </select>
+              </label>
+              <label>Disposición
+                <select id="mtxLayout">
+                  <option value="1x">1 fila horizontal</option>
+                  <option value="2x-zigzag" selected>2 filas alternadas (1,2 / 3,4)</option>
+                  <option value="2x-seq">2 filas seguidas</option>
+                </select>
+              </label>
+              <label>Grupos
+                <select id="mtxBlocks">
+                  <option value="1">1 bloque continuo</option>
+                  <option value="2" selected>2 bloques</option>
+                  <option value="4">4 bloques</option>
+                </select>
+              </label>
+              <label>Prefijo
+                <input type="text" id="mtxPrefix" value="Gi1/0/" maxlength="12">
+              </label>
+              <label>Inicio #
+                <input type="number" id="mtxStart" value="1" min="0" max="999">
+              </label>
+              <label>Equipo / Grupo
+                <input type="text" id="mtxGroup" value="Switch Nuevo" maxlength="40">
+              </label>
+              <label>VLAN base
+                <input type="text" id="mtxVlan" value="10" maxlength="10">
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pinch-Zoom & Pan Viewport -->
+        <div class="lens-viewport" id="lensViewport">
+          <div class="lens-stage" id="lensStage">
+            <img id="rackImage" class="rack-photo" alt="Vista del rack" draggable="false">
+            <div id="portOverlay" class="port-overlay"></div>
+            <div id="matrixLayer" class="matrix-layer" hidden></div>
+          </div>
+        </div>
+
+        <!-- Floating Rack Summary & Zoom Controls -->
+        <div class="lens-hud-bottom">
+          <div class="rack-info-pill" id="rackInfoPill">
+            <div class="rack-info-title" id="rackInfoName">MDF Principal</div>
+            <div class="rack-info-sub" id="rackInfoLocation">Sala Servidores</div>
+          </div>
+          <div class="zoom-controls">
+            <button type="button" class="zoom-btn" id="btnZoomOut" title="Alejar">−</button>
+            <span class="zoom-readout" id="zoomReadout">100%</span>
+            <button type="button" class="zoom-btn" id="btnZoomIn" title="Acercar">+</button>
+            <button type="button" class="zoom-btn zoom-fit" id="btnZoomFit" title="Ajustar rack completo">Ajustar</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Responsive Inspector: Bottom Sheet on Mobile / Right Sidebar on Desktop -->
+      <aside class="inspector-panel" id="inspectorPanel" aria-label="Detalle del puerto">
+        <div class="sheet-handle-bar" id="sheetHandleBar">
+          <span class="sheet-handle"></span>
+        </div>
+
+        <!-- Empty State (Desktop) -->
+        <div class="inspector-empty" id="inspectorEmpty">
+          <div class="empty-lens-icon">
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M11 7h.01M7 17h.01M11 17h.01"/></svg>
+          </div>
+          <h3>Toca cualquier puerto del rack</h3>
+          <p>Visualiza al instante su VLAN, IP, equipo conectado, oficina y ejecuta un ping directo al nodo.</p>
+          <div class="empty-quick-actions">
+            <button type="button" class="btn-secondary" id="btnEmptyAddRack">+ Fotografía nuevo rack</button>
+            <button type="button" class="btn-secondary" id="btnEmptyScanNfc">Escanear NFC / QR</button>
+          </div>
+        </div>
+
+        <!-- Selected Port Telemetry View -->
+        <div class="inspector-content" id="inspectorContent" hidden>
+          <div class="port-header">
+            <div class="port-title-wrap">
+              <div class="port-badges">
+                <span class="port-label-badge" id="detPortLabel">Gi1/0/1</span>
+                <span class="status-pill" id="detStatusPill">ACTIVO</span>
+                <span class="vlan-pill" id="detVlanPill"><span class="vlan-dot" id="detVlanDot"></span><span id="detVlanText">VLAN 10</span></span>
+              </div>
+              <div class="port-group-sub" id="detDeviceGroup">SW-CORE-01</div>
+            </div>
+            <div class="port-nav-actions">
+              <button type="button" class="nav-step-btn" id="btnPrevPort" title="Puerto anterior">‹</button>
+              <button type="button" class="nav-step-btn" id="btnNextPort" title="Puerto siguiente">›</button>
+              <button type="button" class="nav-step-btn close-sheet-btn" id="btnCloseInspector" title="Cerrar">✕</button>
+            </div>
+          </div>
+
+          <div class="port-quick-bar">
+            <button type="button" class="chip-action" id="btnEditPort">✏️ Editar ficha</button>
+            <button type="button" class="chip-action" id="btnCopyIp">📋 Copiar IP</button>
+            <button type="button" class="chip-action" id="btnSharePortLink">🔗 Link / QR</button>
+            <button type="button" class="chip-action" id="btnJumpLinked" hidden>🔀 Ver vinculado</button>
+          </div>
+
+          <!-- Key Field Cards -->
+          <div class="telemetry-grid">
+            <div class="tel-card">
+              <span class="tel-label">Equipo conectado</span>
+              <strong class="tel-value" id="detDevice">—</strong>
+            </div>
+            <div class="tel-card">
+              <span class="tel-label">Oficina / Ubicación</span>
+              <strong class="tel-value" id="detOffice">—</strong>
+            </div>
+            <div class="tel-card">
+              <span class="tel-label">Dirección IP</span>
+              <strong class="tel-value mono" id="detIp">—</strong>
+            </div>
+            <div class="tel-card">
+              <span class="tel-label">Cable / Patch</span>
+              <strong class="tel-value" id="detCable">—</strong>
+            </div>
+            <div class="tel-card">
+              <span class="tel-label">PoE / Enlace</span>
+              <strong class="tel-value" id="detPoeSpeed">—</strong>
+            </div>
+            <div class="tel-card">
+              <span class="tel-label">MAC</span>
+              <strong class="tel-value mono" id="detMac">—</strong>
+            </div>
+          </div>
+
+          <div class="notes-card" id="detNotesCard">
+            <span class="tel-label">Notas técnicas</span>
+            <p id="detNotes">—</p>
+          </div>
+
+          <!-- Direct Ping & TCP Diagnostics Widget -->
+          <section class="ping-card" aria-label="Diagnóstico Ping directo">
+            <div class="ping-card-top">
+              <div>
+                <h4>Ping directo al nodo</h4>
+                <span class="ping-mode-caption" id="pingEngineLabel">Detección automática</span>
+              </div>
+              <button type="button" class="mini-pill" id="btnPingContinuous">Continuo: OFF</button>
+            </div>
+
+            <div class="ping-controls-row">
+              <input type="text" id="pingTargetInput" class="mono-input" placeholder="Ej: 192.168.10.21" aria-label="IP o host para ping">
+              <button type="button" class="btn-ping-hero" id="btnRunPing">
+                <span class="ping-pulse-dot"></span>
+                <span id="btnRunPingText">Hacer Ping</span>
+              </button>
+            </div>
+
+            <div class="ping-secondary-row">
+              <button type="button" class="btn-ghost-sm" id="btnRunTcp">Probar puertos TCP (22,80,443,3389)</button>
+              <button type="button" class="btn-ghost-sm" id="btnCopyCliPing">Copiar cmd</button>
+            </div>
+
+            <div class="ping-results" id="pingResultsBox" hidden>
+              <div class="ping-status-banner" id="pingStatusBanner"></div>
+              <div class="ping-stats-row">
+                <div><span>Env</span><strong id="pStatSent">0</strong></div>
+                <div><span>Rec</span><strong id="pStatRecv">0</strong></div>
+                <div><span>Pérdida</span><strong id="pStatLoss">0%</strong></div>
+                <div><span>Prom</span><strong id="pStatAvg">—</strong></div>
+                <div><span>Mín/Máx</span><strong id="pStatMinMax">—</strong></div>
+              </div>
+              <div class="ping-spark-wrap" id="pingSparkWrap"></div>
+              <div class="ping-log" id="pingLog"></div>
+              <div class="tcp-results" id="tcpResults" hidden></div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Inline Port Editor Form -->
+        <form class="port-editor-form" id="portEditorForm" hidden>
+          <div class="port-header">
+            <h4 id="editorFormTitle">Editar Puerto</h4>
+            <button type="button" class="nav-step-btn" id="btnCancelPortEdit">✕</button>
+          </div>
+          <div class="form-grid">
+            <label>Etiqueta / Boca *
+              <input type="text" id="edLabel" required placeholder="Ej: Gi1/0/14 o P14">
+            </label>
+            <label>Equipo / Switch / Panel
+              <input type="text" id="edGroup" placeholder="Ej: SW-CORE-01">
+            </label>
+            <label>Estado
+              <select id="edStatus">
+                <option value="active">Activo (Online)</option>
+                <option value="down">Caído / Sin enlace</option>
+                <option value="trunk">Trunk / Uplink</option>
+                <option value="reserved">Libre / Reserva</option>
+              </select>
+            </label>
+            <label>Tipo de Puerto
+              <select id="edType">
+                <option value="rj45">RJ45 Ethernet</option>
+                <option value="sfp">SFP / Fibra</option>
+                <option value="console">Consola</option>
+                <option value="power">Energía / PDU</option>
+              </select>
+            </label>
+            <label>VLAN ID
+              <input type="text" id="edVlan" placeholder="Ej: 10">
+            </label>
+            <label>Nombre VLAN
+              <input type="text" id="edVlanName" placeholder="Ej: Corporativa">
+            </label>
+            <label>Dirección IP / Host
+              <input type="text" id="edIp" placeholder="Ej: 192.168.10.50">
+            </label>
+            <label>Oficina / Ubicación *
+              <input type="text" id="edOffice" placeholder="Ej: Piso 2 · Contabilidad">
+            </label>
+            <label class="span-2">Equipo Conectado
+              <input type="text" id="edDevice" placeholder="Ej: AP Ubiquiti U6-Pro">
+            </label>
+            <label>Cable / Patch ID
+              <input type="text" id="edCable" placeholder="Ej: C-204 Azul">
+            </label>
+            <label>PoE / Potencia
+              <input type="text" id="edPoe" placeholder="Ej: PoE+ 15W o No">
+            </label>
+            <label>Velocidad
+              <input type="text" id="edSpeed" placeholder="Ej: 1 Gbps">
+            </label>
+            <label>MAC
+              <input type="text" id="edMac" placeholder="AA:BB:CC:DD:EE:FF">
+            </label>
+            <label class="span-2">Puerto Vinculado (Patch ↔ Switch)
+              <select id="edLinkedPort">
+                <option value="">Ninguno</option>
+              </select>
+            </label>
+            <label class="span-2">Notas técnicas
+              <textarea id="edNotes" rows="2" placeholder="Observaciones, roseta, historial..."></textarea>
+            </label>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn-danger-outline" id="btnDeletePort">Eliminar</button>
+            <button type="submit" class="btn-primary">Guardar Puerto</button>
+          </div>
+        </form>
+      </aside>
+    </main>
+  </div>
+
+  <!-- MODAL: Racks Manager & New Rack Camera Upload -->
+  <div class="modal-backdrop" id="modalRacks" hidden>
+    <div class="modal-card modal-lg" role="dialog" aria-modal="true" aria-labelledby="modalRacksTitle">
+      <div class="modal-header">
+        <h3 id="modalRacksTitle">Gabinetes y Racks</h3>
+        <button type="button" class="icon-btn" data-close-modal="modalRacks">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="rack-list" id="rackList"></div>
+        <hr class="divider">
+        <form id="newRackForm" class="new-rack-form">
+          <h4 id="rackFormHeading">➕ Agregar Nuevo Rack o Switch desde Foto</h4>
+          <div class="form-grid">
+            <label>Nombre visible *
+              <input type="text" id="rkName" required placeholder="Ej: Switch Piso 2 · Ventas">
+            </label>
+            <label>Código corto *
+              <input type="text" id="rkCode" required placeholder="Ej: IDF-P2-01">
+            </label>
+            <label>Ubicación física
+              <input type="text" id="rkLocation" placeholder="Ej: Sala Eléctrica Piso 2">
+            </label>
+            <label>ID Etiqueta NFC (opcional)
+              <input type="text" id="rkNfcId" placeholder="Ej: KRAIS-P2-01">
+            </label>
+            <label class="span-2">Descripción
+              <input type="text" id="rkDesc" placeholder="Ej: Switch Aruba 24P + Patch Panel">
+            </label>
+          </div>
+          <div class="photo-upload-box">
+            <label class="photo-btn">
+              📷 Tomar foto con cámara
+              <input type="file" id="rkCameraInput" accept="image/*" capture="environment" hidden>
+            </label>
+            <label class="photo-btn secondary">
+              🖼️ Elegir de galería / archivo
+              <input type="file" id="rkFileInput" accept="image/*" hidden>
+            </label>
+            <span class="photo-status" id="rkPhotoStatus">Sin foto cargada aún</span>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn-secondary" id="btnCancelRackEdit" hidden>Cancelar edición</button>
+            <button type="submit" class="btn-primary" id="btnSaveRack">Crear Rack y Mapear Puertos</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NFC & QR Cabinet Tags -->
+  <div class="modal-backdrop" id="modalNfc" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalNfcTitle">
+      <div class="modal-header">
+        <h3 id="modalNfcTitle">Etiquetas NFC &amp; QR en Terreno</h3>
+        <button type="button" class="icon-btn" data-close-modal="modalNfc">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="tabs-row">
+          <button type="button" class="tab-btn is-active" data-nfc-tab="label">Etiqueta del Rack</button>
+          <button type="button" class="tab-btn" data-nfc-tab="scan">Escanear NFC / QR</button>
+        </div>
+
+        <div id="nfcTabLabel" class="nfc-tab-pane">
+          <div class="qr-preview-card">
+            <div id="qrPreviewContainer" class="qr-svg-wrap"></div>
+            <div class="qr-meta">
+              <strong id="nfcLabelRackCode">MDF-CORE-01</strong>
+              <span id="nfcLabelUrlText" class="mono-url"></span>
+            </div>
+          </div>
+          <div class="nfc-action-stack">
+            <button type="button" class="btn-primary" id="btnWriteNfcTag">📡 Grabar enlace en etiqueta NFC</button>
+            <div class="btn-row-2">
+              <button type="button" class="btn-secondary" id="btnDownloadLabelPng">🖨️ Descargar Etiqueta PNG</button>
+              <button type="button" class="btn-secondary" id="btnCopyDeepLink">📋 Copiar Link Directo</button>
+            </div>
+          </div>
+          <p class="helper-note" id="nfcCompatHint"></p>
+        </div>
+
+        <div id="nfcTabScan" class="nfc-tab-pane" hidden>
+          <div class="nfc-action-stack">
+            <button type="button" class="btn-primary" id="btnStartNfcScan">📲 Leer Etiqueta NFC Ahora</button>
+            <button type="button" class="btn-secondary" id="btnStartQrScan">📷 Escanear Código QR con Cámara</button>
+          </div>
+          <div id="qrVideoWrap" class="qr-video-wrap" hidden>
+            <video id="qrVideo" playsinline muted></video>
+            <button type="button" class="btn-danger-outline" id="btnStopQrScan">Detener Cámara</button>
+          </div>
+          <div class="manual-nfc-box">
+            <label>O ingresa código NFC / ID / URL manualmente:
+              <div class="ping-controls-row">
+                <input type="text" id="manualNfcInput" class="mono-input" placeholder="Ej: KRAIS-IDF-02">
+                <button type="button" class="btn-secondary" id="btnGoManualNfc">Abrir</button>
+              </div>
+            </label>
+          </div>
+          <p class="helper-note" id="scanStatusMsg"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Global Search -->
+  <div class="modal-backdrop" id="modalSearch" hidden>
+    <div class="modal-card modal-lg" role="dialog" aria-modal="true" aria-labelledby="modalSearchTitle">
+      <div class="modal-header">
+        <h3 id="modalSearchTitle">Buscador Global de Puertos</h3>
+        <button type="button" class="icon-btn" data-close-modal="modalSearch">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="search" id="globalSearchInput" class="search-hero-input" placeholder="Buscar IP (192.168...), oficina, VLAN, equipo, cable o puerto..." autofocus>
+        <div class="search-results-list" id="globalSearchResults"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Settings, Ping Agent & Backups -->
+  <div class="modal-backdrop" id="modalSettings" hidden>
+    <div class="modal-card modal-lg" role="dialog" aria-modal="true" aria-labelledby="modalSettingsTitle">
+      <div class="modal-header">
+        <h3 id="modalSettingsTitle">Ajustes, Ping LAN y Respaldos</h3>
+        <button type="button" class="icon-btn" data-close-modal="modalSettings">✕</button>
+      </div>
+      <div class="modal-body settings-stack">
+        <section class="settings-box">
+          <h4>1. Motor de Ping Directo</h4>
+          <label>Modo de ejecución
+            <select id="setPingMode">
+              <option value="auto">Automático (Agente LAN → Sonda Web → Demo)</option>
+              <option value="agent">Agente Krais LAN (ICMP + TCP real)</option>
+              <option value="browser">Sonda Web directa (HTTP/HTTPS)</option>
+              <option value="demo">Modo Demo Simulado</option>
+            </select>
+          </label>
+          <label>URL del Agente Krais LAN (opcional)
+            <div class="ping-controls-row">
+              <input type="url" id="setAgentUrl" class="mono-input" placeholder="http://192.168.1.50:8787">
+              <button type="button" class="btn-secondary" id="btnTestAgent">Probar</button>
+            </div>
+          </label>
+          <div class="btn-row-2" style="margin-top:8px;">
+            <button type="button" class="btn-secondary" id="btnSyncPull">⬇️ Cargar Racks del Agente</button>
+            <button type="button" class="btn-secondary" id="btnSyncPush">⬆️ Guardar Racks en Agente</button>
+          </div>
+          <p class="helper-note">Para ping ICMP real desde el celular en terreno, ejecuta <code>agent/krais-agent.ps1</code> (Windows), <code>agent/krais_agent.py</code> (Linux/Raspberry Pi) o <code>agent/krais-agent.mjs</code> (Node) en un equipo de la red.</p>
+        </section>
+
+        <section class="settings-box">
+          <h4>2. Apariencia Visual</h4>
+          <div class="btn-row-2">
+            <button type="button" class="btn-secondary" id="btnThemeDark">🌙 Oscuro NOC</button>
+            <button type="button" class="btn-secondary" id="btnThemeDay">☀️ Alto Contraste Día</button>
+          </div>
+        </section>
+
+        <section class="settings-box">
+          <h4>3. Respaldo, Equipo y GitHub</h4>
+          <div class="btn-row-2">
+            <button type="button" class="btn-primary" id="btnExportAll">💾 Exportar Workspace (.json)</button>
+            <label class="btn-secondary file-btn-label">
+              📂 Importar JSON
+              <input type="file" id="importJsonInput" accept=".json,application/json" hidden>
+            </label>
+          </div>
+          <button type="button" class="btn-danger-outline" id="btnResetDemo" style="margin-top:10px;width:100%;">Restaurar Racks Demo Originales</button>
+          <p class="helper-note">Tip: exporta tu workspace como <code>demo-racks.json</code> y reemplaza <code>data/demo-racks.json</code> en tu repositorio GitHub para que todo tu equipo cargue automáticamente tus racks reales.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+</body>
+</html>

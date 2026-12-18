@@ -1,0 +1,5 @@
+# Local LAN workspace sync & OS files
+data/team-workspace.json
+*.log
+.DS_Store
+Thumbs.db
