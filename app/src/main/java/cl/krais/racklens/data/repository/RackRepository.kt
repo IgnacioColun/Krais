@@ -7,16 +7,21 @@ import android.graphics.Matrix
 import android.net.Uri
 import android.util.Base64
 import androidx.exifinterface.media.ExifInterface
-import cl.krais.racklens.R
 import cl.krais.racklens.data.db.KraisDatabase
 import cl.krais.racklens.data.db.PortEntity
 import cl.krais.racklens.data.db.RackEntity
+import cl.krais.racklens.data.db.RackUnitEntity
 import cl.krais.racklens.data.db.toDomain
 import cl.krais.racklens.data.db.toEntity
-import cl.krais.racklens.data.model.PortItem
+import cl.krais.racklens.data.model.MatrixLayout
 import cl.krais.racklens.data.model.PortBackupDto
+import cl.krais.racklens.data.model.PortItem
 import cl.krais.racklens.data.model.RackBackupDto
 import cl.krais.racklens.data.model.RackItem
+import cl.krais.racklens.data.model.RackUnitBackupDto
+import cl.krais.racklens.data.model.RackUnitItem
+import cl.krais.racklens.data.model.RackUnitType
+import cl.krais.racklens.data.model.SchematicLayoutEngine
 import cl.krais.racklens.data.model.WorkspaceBackupDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -40,41 +45,39 @@ class RackRepository(private val context: Context) {
     }
 
     val racksFlow: Flow<List<RackItem>> = dao.observeAll().map { list ->
-        list.map { it.toDomain() }
-    }
-
-    suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
-        if (dao.countRacks() == 0) {
-            resetToDemo()
-        }
-    }
-
-    suspend fun resetToDemo() = withContext(Dispatchers.IO) {
-        val rawText = context.resources.openRawResource(R.raw.demo_racks)
-            .bufferedReader(Charsets.UTF_8)
-            .use { it.readText() }
-        val parsed = json.decodeFromString<WorkspaceBackupDto>(rawText)
-        val now = System.currentTimeMillis()
-        val rackEntities = mutableListOf<RackEntity>()
-        val portEntities = mutableListOf<PortEntity>()
-
-        parsed.racks.forEachIndexed { idx, dto ->
-            rackEntities += RackEntity(
-                id = dto.id,
-                name = dto.name,
-                code = dto.code,
-                location = dto.location,
-                description = dto.description,
-                nfcTagId = dto.nfcTagId,
-                imagePath = dto.image,
-                updatedAt = now - idx * 1000L
-            )
-            dto.ports.forEach { p ->
-                portEntities += p.toEntity(dto.id)
+        list.map { item ->
+            val domain = item.toDomain()
+            if (domain.units.isEmpty() && domain.ports.isNotEmpty()) {
+                val inferred = inferUnitsFromLegacyPorts(domain.id, domain.ports)
+                val syncedPorts = SchematicLayoutEngine.buildPortsForUnits(domain.id, inferred, domain.ports)
+                domain.copy(units = inferred, ports = syncedPorts)
+            } else {
+                domain
             }
         }
-        dao.replaceAll(rackEntities, portEntities)
     }
+
+    /**
+     * Removes legacy demo racks if upgrading from v1.0.0 so the workspace stays clean
+     * with only the user's real racks.
+     */
+    suspend fun purgeLegacyDemoRacksIfPresent() = withContext(Dispatchers.IO) {
+        val snapshot = dao.getAllSnapshot()
+        snapshot.forEach { entry ->
+            if (entry.rack.imagePath.startsWith("demo:")) {
+                dao.deleteRack(entry.rack.id)
+            }
+        }
+    }
+
+    suspend fun saveRackGraph(rack: RackItem, units: List<RackUnitItem>, ports: List<PortItem>) =
+        withContext(Dispatchers.IO) {
+            dao.saveRackGraph(
+                rack = rack.copy(updatedAt = System.currentTimeMillis()).toEntity(),
+                units = units.sortedBy { it.sortOrder }.map { it.toEntity() },
+                ports = ports.map { it.toEntity() }
+            )
+        }
 
     suspend fun saveRack(rack: RackItem) = withContext(Dispatchers.IO) {
         dao.upsertRack(rack.copy(updatedAt = System.currentTimeMillis()).toEntity())
@@ -82,9 +85,18 @@ class RackRepository(private val context: Context) {
 
     suspend fun deleteRack(rack: RackItem) = withContext(Dispatchers.IO) {
         dao.deleteRack(rack.id)
-        if (!rack.imagePath.startsWith("demo:")) {
+        if (rack.imagePath.isNotBlank() && !rack.imagePath.startsWith("demo:")) {
             runCatching { File(rack.imagePath).delete() }
         }
+    }
+
+    suspend fun clearAllRacks() = withContext(Dispatchers.IO) {
+        dao.getAllSnapshot().forEach { entry ->
+            if (entry.rack.imagePath.isNotBlank() && !entry.rack.imagePath.startsWith("demo:")) {
+                runCatching { File(entry.rack.imagePath).delete() }
+            }
+        }
+        dao.clearAllRacks()
     }
 
     suspend fun upsertPort(port: PortItem) = withContext(Dispatchers.IO) {
@@ -102,10 +114,10 @@ class RackRepository(private val context: Context) {
     }
 
     /**
-     * Reads an image captured from Camera or chosen from Gallery, fixes EXIF rotation,
-     * resizes up to 2048px max dimension, and saves permanently into app internal storage.
+     * Decodes a captured/picked image, corrects EXIF orientation, resizes down to maxDim,
+     * and returns the Bitmap (caller decides whether to save to permanent internal storage).
      */
-    suspend fun saveRackPhotoFromUri(sourceUri: Uri, rackId: String): String = withContext(Dispatchers.IO) {
+    suspend fun loadOrientedBitmap(sourceUri: Uri, maxDim: Int = 2048): Bitmap = withContext(Dispatchers.IO) {
         val orientation = context.contentResolver.openInputStream(sourceUri)?.use { stream ->
             runCatching {
                 ExifInterface(stream).getAttributeInt(
@@ -129,28 +141,37 @@ class RackRepository(private val context: Context) {
         val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
         val decoded = context.contentResolver.openInputStream(sourceUri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, decodeOpts)
-        } ?: throw IllegalStateException("No se pudo decodificar la imagen capturada")
+        } ?: throw IllegalStateException("No se pudo leer la imagen del rack")
 
         val rotated = applyExifOrientation(decoded, orientation)
-        val scaled = scaleBitmapDown(rotated, 2048)
+        val scaled = scaleBitmapDown(rotated, maxDim)
+        if (rotated !== decoded) decoded.recycle()
+        if (scaled !== rotated) rotated.recycle()
+        scaled
+    }
 
-        val outFile = File(racksDir, "${rackId}_${System.currentTimeMillis()}.jpg")
+    suspend fun saveBitmapAsReferencePhoto(bitmap: Bitmap, rackIdPrefix: String): String = withContext(Dispatchers.IO) {
+        val outFile = File(racksDir, "${rackIdPrefix}_${System.currentTimeMillis()}.jpg")
         FileOutputStream(outFile).use { out ->
-            scaled.compress(Bitmap.CompressFormat.JPEG, 88, out)
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
         }
-
-        if (scaled !== rotated) scaled.recycle()
-        if (rotated !== decoded) rotated.recycle()
-        decoded.recycle()
-
         outFile.absolutePath
+    }
+
+    suspend fun saveRackPhotoFromUri(sourceUri: Uri, rackId: String): String = withContext(Dispatchers.IO) {
+        val bmp = loadOrientedBitmap(sourceUri, 2048)
+        try {
+            saveBitmapAsReferencePhoto(bmp, rackId)
+        } finally {
+            bmp.recycle()
+        }
     }
 
     suspend fun exportBackupJson(): String = withContext(Dispatchers.IO) {
         val snapshot = dao.getAllSnapshot()
         val rackDtos = snapshot.map { item ->
             val r = item.rack
-            val base64Img = if (!r.imagePath.startsWith("demo:")) {
+            val base64Img = if (r.imagePath.isNotBlank() && !r.imagePath.startsWith("demo:")) {
                 val f = File(r.imagePath)
                 if (f.exists()) Base64.encodeToString(f.readBytes(), Base64.NO_WRAP) else null
             } else {
@@ -165,6 +186,24 @@ class RackRepository(private val context: Context) {
                 nfcTagId = r.nfcTagId,
                 image = r.imagePath,
                 imageBase64 = base64Img,
+                totalU = r.totalU,
+                blueprintSource = r.blueprintSource,
+                units = item.units.sortedBy { it.sortOrder }.map { u ->
+                    RackUnitBackupDto(
+                        id = u.id,
+                        sortOrder = u.sortOrder,
+                        unitType = u.unitType,
+                        name = u.name,
+                        modelHint = u.modelHint,
+                        uHeight = u.uHeight,
+                        portCount = u.portCount,
+                        sfpCount = u.sfpCount,
+                        layout = u.layout,
+                        blocks = u.blocks,
+                        hasPoe = u.hasPoe,
+                        notes = u.notes
+                    )
+                },
                 ports = item.ports.map { p ->
                     PortBackupDto(
                         id = p.id,
@@ -186,14 +225,17 @@ class RackRepository(private val context: Context) {
                         x = p.x,
                         y = p.y,
                         w = p.w,
-                        h = p.h
+                        h = p.h,
+                        unitId = p.unitId,
+                        slotIndex = p.slotIndex,
+                        wallOutlet = p.wallOutlet
                     )
                 }
             )
         }
 
         val payload = WorkspaceBackupDto(
-            version = "1.0.0",
+            version = "2.0.0",
             app = "Krais",
             updatedAt = Instant.now().toString(),
             racks = rackDtos
@@ -207,6 +249,7 @@ class RackRepository(private val context: Context) {
 
         val now = System.currentTimeMillis()
         val rackEntities = mutableListOf<RackEntity>()
+        val unitEntities = mutableListOf<RackUnitEntity>()
         val portEntities = mutableListOf<PortEntity>()
 
         parsed.racks.forEachIndexed { idx, dto ->
@@ -217,11 +260,60 @@ class RackRepository(private val context: Context) {
                     outFile.writeBytes(bytes)
                     outFile.absolutePath
                 }
-                dto.image.startsWith("demo:") -> dto.image
-                dto.image == "assets/demo/rack-mdf-core.svg" -> "demo:mdf"
-                dto.image == "assets/demo/rack-idf-bodega.svg" -> "demo:idf"
-                File(dto.image).exists() -> dto.image
-                else -> "demo:mdf"
+                dto.image.isNotBlank() && !dto.image.startsWith("demo:") && File(dto.image).exists() -> dto.image
+                else -> ""
+            }
+
+            val domainUnits: List<RackUnitItem>
+            val domainPorts: List<PortItem>
+
+            if (dto.units.isNotEmpty()) {
+                domainUnits = dto.units.sortedBy { it.sortOrder }.map { u ->
+                    RackUnitItem(
+                        id = u.id,
+                        rackId = dto.id,
+                        sortOrder = u.sortOrder,
+                        unitType = RackUnitType.fromKey(u.unitType),
+                        name = u.name,
+                        modelHint = u.modelHint,
+                        uHeight = u.uHeight,
+                        portCount = u.portCount,
+                        sfpCount = u.sfpCount,
+                        layout = MatrixLayout.fromName(u.layout),
+                        blocks = u.blocks,
+                        hasPoe = u.hasPoe,
+                        notes = u.notes
+                    )
+                }
+                val rawPorts = dto.ports.map { p -> p.toDomain(dto.id) }
+                domainPorts = SchematicLayoutEngine.buildPortsForUnits(dto.id, domainUnits, rawPorts)
+            } else {
+                // Backward compatibility with v1.0.0 backups: infer schematic units from grouped ports
+                val rawPorts = dto.ports.map { p -> p.toDomain(dto.id) }
+                if (rawPorts.isEmpty()) {
+                    domainUnits = listOf(
+                        RackUnitItem(
+                            id = "unit-legacy-${dto.id}-0",
+                            rackId = dto.id,
+                            sortOrder = 0,
+                            unitType = RackUnitType.SWITCH,
+                            name = "SW-01",
+                            modelHint = "24P",
+                            uHeight = 1,
+                            portCount = 24
+                        )
+                    )
+                    domainPorts = SchematicLayoutEngine.buildPortsForUnits(dto.id, domainUnits)
+                } else {
+                    domainUnits = inferUnitsFromLegacyPorts(dto.id, rawPorts)
+                    val unitLookup = domainUnits.associateBy { it.name }
+                    val remapped = rawPorts.map { p ->
+                        val u = unitLookup[p.deviceGroup.ifBlank { "EQUIPO-01" }] ?: domainUnits.first()
+                        val slotIdx = rawPorts.filter { it.deviceGroup == p.deviceGroup }.indexOf(p).coerceAtLeast(0)
+                        p.copy(unitId = u.id, slotIndex = slotIdx)
+                    }
+                    domainPorts = SchematicLayoutEngine.buildPortsForUnits(dto.id, domainUnits, remapped)
+                }
             }
 
             rackEntities += RackEntity(
@@ -232,18 +324,51 @@ class RackRepository(private val context: Context) {
                 description = dto.description,
                 nfcTagId = dto.nfcTagId,
                 imagePath = resolvedPath,
-                updatedAt = now - idx * 1000L
+                updatedAt = now - idx * 1000L,
+                totalU = dto.totalU.coerceAtLeast(domainUnits.sumOf { it.uHeight }.coerceAtLeast(4)),
+                blueprintSource = dto.blueprintSource
             )
-            dto.ports.forEach { p ->
-                portEntities += p.toEntity(dto.id)
-            }
+            unitEntities += domainUnits.map { it.toEntity() }
+            portEntities += domainPorts.map { it.toEntity() }
         }
 
-        dao.replaceAll(rackEntities, portEntities)
+        dao.replaceAll(rackEntities, unitEntities, portEntities)
         rackEntities.size
     }
 
-    private fun PortBackupDto.toEntity(rackId: String): PortEntity = PortEntity(
+    private fun inferUnitsFromLegacyPorts(rackId: String, ports: List<PortItem>): List<RackUnitItem> {
+        val groups = ports.groupBy { it.deviceGroup.ifBlank { "EQUIPO-01" } }
+        return groups.entries.mapIndexed { idx, (groupName, groupPorts) ->
+            val lower = groupName.lowercase()
+            val type = when {
+                lower.contains("fw") || lower.contains("firewall") || lower.contains("forti") ||
+                    lower.contains("mikro") || lower.contains("router") -> RackUnitType.FIREWALL
+                lower.contains("pp") || lower.contains("patch") -> RackUnitType.PATCH_PANEL
+                lower.contains("pdu") -> RackUnitType.PDU
+                lower.contains("odf") || lower.contains("fibra") -> RackUnitType.FIBER_ODF
+                else -> RackUnitType.SWITCH
+            }
+            val sfpCount = groupPorts.count { it.type == "sfp" }
+            val mainCount = (groupPorts.size - sfpCount).coerceAtLeast(1)
+            val twoRows = groupPorts.map { it.y }.distinct().size >= 2
+            RackUnitItem(
+                id = "unit-legacy-$rackId-$idx",
+                rackId = rackId,
+                sortOrder = idx,
+                unitType = type,
+                name = groupName,
+                modelHint = "${mainCount}P",
+                uHeight = 1,
+                portCount = mainCount,
+                sfpCount = sfpCount,
+                layout = if (twoRows) MatrixLayout.TWO_ROWS_ZIGZAG else MatrixLayout.ONE_ROW,
+                blocks = if (mainCount >= 24) 4 else if (mainCount >= 12) 2 else 1,
+                hasPoe = groupPorts.any { it.poe.contains("PoE", true) }
+            )
+        }
+    }
+
+    private fun PortBackupDto.toDomain(rackId: String): PortItem = PortItem(
         id = id,
         rackId = rackId,
         label = label,
@@ -264,7 +389,10 @@ class RackRepository(private val context: Context) {
         x = x,
         y = y,
         w = w,
-        h = h
+        h = h,
+        unitId = unitId,
+        slotIndex = slotIndex,
+        wallOutlet = wallOutlet
     )
 
     private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {

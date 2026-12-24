@@ -48,7 +48,7 @@ jobs:
 
           RAW_RELEASE="app/build/outputs/apk/release/app-release-unsigned.apk"
           ALIGNED="app/build/outputs/apk/release/app-release-aligned.apk"
-          FINAL_APK="Krais-v1.0.0.apk"
+          FINAL_APK="Krais-v2.0.0.apk"
 
           "$ZIPALIGN" -f -p 4 "$RAW_RELEASE" "$ALIGNED"
           "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias krais \
@@ -61,20 +61,21 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Krais-Android-APK
-          path: Krais-v1.0.0.apk
+          path: Krais-v2.0.0.apk
 
       - name: Publish GitHub Release with downloadable APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: "Krais v1.0.0 — Android APK (Interactive Rack Lens)"
+          tag_name: v2.0.0
+          name: "Krais v2.0.0 — Android APK (Smart Rack Blueprint)"
           body: |
-            ## Krais v1.0.0 para Android
+            ## Krais v2.0.0 para Android
 
             Descarga directa del instalador **`.apk`** para llevar en tu teléfono en terreno:
 
-            - **Captura y almacenamiento local persistente:** Guarda las fotos de tus racks, puertos, VLANs, IPs, oficinas y preferencias en SQLite (Room) + DataStore dentro del teléfono.
-            - **Tira Rápida (4–48P) + Toque Boca a Boca:** Marca zonas táctiles sobre switches y patch panels en segundos.
-            - **Ping ICMP nativo + Sonda TCP:** Ejecuta `ping` directo desde el celular sin servidores externos, con gráfico *sparkline* y modo continuo.
-            - **NFC nativo y QR offline:** Graba etiquetas NFC `krais://rack/...` que abren Krais directo en el gabinete y genera etiquetas PNG imprimibles con código QR.
-          files: Krais-v1.0.0.apk
+            - **Generador automático de plano ordenado:** Fotografía el rack con el escáner guiado CameraX (o elige una foto) y Krais detecta módulos, capacidad de puertos, Firewall, Switch, Patch Panel, PDU/UPS para generar un diseño vectorial limpio en lugar de mostrar la foto cruda.
+            - **IA Visión híbrida (Gemini Vision opcional + Motor Local Offline):** Reconocimiento avanzado con Gemini Vision API (opcional en Ajustes) o análisis local 100% offline.
+            - **Asignación rápida de puntos de red:** Toca cualquier puerto para asignar área (`Farmacia`, `Recepción`, etc.), roseta, equipo, IP, VLAN, vinculación de cables y avanzar al siguiente puerto en un toque.
+            - **Tabla de Puntos + Color por Área/VLAN/Estado:** Lista filtrable y vista esquemática interactiva sin racks de ejemplo pre-cargados.
+            - **Ping ICMP nativo + Sonda TCP + NFC/QR:** Ping directo desde el celular, etiquetas NFC `krais://rack/...` y códigos QR offline.
+          files: Krais-v2.0.0.apk

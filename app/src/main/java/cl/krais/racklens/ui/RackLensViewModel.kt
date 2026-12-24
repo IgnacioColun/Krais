@@ -1,6 +1,7 @@
 package cl.krais.racklens.ui
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,14 +10,18 @@ import cl.krais.racklens.data.model.AppThemeMode
 import cl.krais.racklens.data.model.ColorByMode
 import cl.krais.racklens.data.model.DeepLinkParser
 import cl.krais.racklens.data.model.KraisSettings
-import cl.krais.racklens.data.model.MatrixConfig
-import cl.krais.racklens.data.model.MatrixGenerator
 import cl.krais.racklens.data.model.PortItem
 import cl.krais.racklens.data.model.RackItem
+import cl.krais.racklens.data.model.RackUnitItem
+import cl.krais.racklens.data.model.SchematicLayoutEngine
 import cl.krais.racklens.network.PingEngine
 import cl.krais.racklens.network.PingResult
 import cl.krais.racklens.network.PingSample
 import cl.krais.racklens.network.TcpPortResult
+import cl.krais.racklens.ui.components.BlueprintDraftUnit
+import cl.krais.racklens.ui.components.toDraftUnits
+import cl.krais.racklens.vision.RackAnalysisProgress
+import cl.krais.racklens.vision.RackVisionAnalyzer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,8 +33,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-enum class EditorTool { SELECT, PLACE, MATRIX }
-
 enum class PortFilter(val key: String?, val labelEs: String) {
     ALL(null, "Todos"),
     ACTIVE("active", "Activos"),
@@ -38,18 +41,33 @@ enum class PortFilter(val key: String?, val labelEs: String) {
     RESERVED("reserved", "Libres")
 }
 
+data class BlueprintSession(
+    val isEditingExisting: Boolean,
+    val editingRackId: String?,
+    val initialName: String,
+    val initialCode: String,
+    val initialLocation: String,
+    val initialNfcTag: String,
+    val initialDescription: String,
+    val initialUnits: List<BlueprintDraftUnit>,
+    val existingPorts: List<PortItem>,
+    val existingImagePath: String,
+    val referenceBitmap: Bitmap?,
+    val sourceLabel: String,
+    val analysisSummary: String
+)
+
 data class RackLensUiState(
     val racks: List<RackItem> = emptyList(),
     val activeRack: RackItem? = null,
     val settings: KraisSettings = KraisSettings(),
     val selectedPortId: String? = null,
     val openInspectorSheet: Boolean = false,
-    val openPortEditorDialog: Boolean = false,
     val activeFilter: PortFilter = PortFilter.ALL,
-    val isEditorMode: Boolean = false,
-    val editorTool: EditorTool = EditorTool.SELECT,
-    val matrixConfig: MatrixConfig = MatrixConfig(),
     val focusCounter: Int = 0,
+    val isAnalyzingPhoto: Boolean = false,
+    val analysisProgress: RackAnalysisProgress? = null,
+    val blueprintSession: BlueprintSession? = null,
     val pingRunning: Boolean = false,
     val pingContinuous: Boolean = false,
     val pingResult: PingResult? = null,
@@ -72,12 +90,11 @@ class RackLensViewModel(application: Application) : AndroidViewModel(application
     private data class TransientState(
         val selectedPortId: String? = null,
         val openInspectorSheet: Boolean = false,
-        val openPortEditorDialog: Boolean = false,
         val activeFilter: PortFilter = PortFilter.ALL,
-        val isEditorMode: Boolean = false,
-        val editorTool: EditorTool = EditorTool.SELECT,
-        val matrixConfig: MatrixConfig = MatrixConfig(),
         val focusCounter: Int = 0,
+        val isAnalyzingPhoto: Boolean = false,
+        val analysisProgress: RackAnalysisProgress? = null,
+        val blueprintSession: BlueprintSession? = null,
         val pingRunning: Boolean = false,
         val pingContinuous: Boolean = false,
         val pingResult: PingResult? = null,
@@ -104,12 +121,11 @@ class RackLensViewModel(application: Application) : AndroidViewModel(application
             settings = settings,
             selectedPortId = tr.selectedPortId,
             openInspectorSheet = tr.openInspectorSheet,
-            openPortEditorDialog = tr.openPortEditorDialog,
             activeFilter = tr.activeFilter,
-            isEditorMode = tr.isEditorMode,
-            editorTool = tr.editorTool,
-            matrixConfig = tr.matrixConfig,
             focusCounter = tr.focusCounter,
+            isAnalyzingPhoto = tr.isAnalyzingPhoto,
+            analysisProgress = tr.analysisProgress,
+            blueprintSession = tr.blueprintSession,
             pingRunning = tr.pingRunning,
             pingContinuous = tr.pingContinuous,
             pingResult = tr.pingResult,
@@ -123,7 +139,7 @@ class RackLensViewModel(application: Application) : AndroidViewModel(application
 
     init {
         viewModelScope.launch {
-            repo.ensureSeeded()
+            repo.purgeLegacyDemoRacksIfPresent()
             repo.racksFlow.collect { racks ->
                 val pending = deferredDeepLink
                 if (!pending.isNullOrBlank() && racks.isNotEmpty()) {
@@ -150,7 +166,6 @@ class RackLensViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     selectedPortId = focusPortId,
                     openInspectorSheet = focusPortId != null,
-                    openPortEditorDialog = false,
                     pingResult = null,
                     pingHistory = emptyList(),
                     tcpResults = emptyList(),
@@ -165,8 +180,7 @@ class RackLensViewModel(application: Application) : AndroidViewModel(application
         transient.update {
             it.copy(
                 selectedPortId = portId,
-                openInspectorSheet = openSheet && !it.isEditorMode,
-                openPortEditorDialog = false,
+                openInspectorSheet = openSheet,
                 pingResult = null,
                 pingHistory = emptyList(),
                 tcpResults = emptyList(),
@@ -177,12 +191,7 @@ class RackLensViewModel(application: Application) : AndroidViewModel(application
 
     fun closeInspectorSheet() {
         stopContinuousPing()
-        transient.update {
-            it.copy(
-                openInspectorSheet = false,
-                openPortEditorDialog = false
-            )
-        }
+        transient.update { it.copy(openInspectorSheet = false) }
     }
 
     fun stepPort(delta: Int) {
@@ -197,9 +206,13 @@ class RackLensViewModel(application: Application) : AndroidViewModel(application
         transient.update { it.copy(activeFilter = filter) }
     }
 
-    fun toggleColorBy() {
+    fun cycleColorBy() {
         val cur = uiState.value.settings.colorByMode
-        val next = if (cur == ColorByMode.STATUS) ColorByMode.VLAN else ColorByMode.STATUS
+        val next = when (cur) {
+            ColorByMode.STATUS -> ColorByMode.VLAN
+            ColorByMode.VLAN -> ColorByMode.AREA
+            ColorByMode.AREA -> ColorByMode.STATUS
+        }
         viewModelScope.launch { settingsStore.updateColorBy(next) }
     }
 
@@ -212,219 +225,362 @@ class RackLensViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsStore.updateShowLabels(!cur) }
     }
 
+    fun toggleShowPatchCables() {
+        val cur = uiState.value.settings.showPatchCables
+        viewModelScope.launch { settingsStore.updateShowPatchCables(!cur) }
+    }
+
     fun setTheme(mode: AppThemeMode) {
         viewModelScope.launch { settingsStore.updateTheme(mode) }
     }
 
-    fun updatePingConfig(count: Int, timeoutMs: Int, allowDemoPing: Boolean) {
+    fun saveGeminiApiKey(key: String) {
         viewModelScope.launch {
-            settingsStore.updatePingConfig(count, timeoutMs, allowDemoPing)
+            settingsStore.updateGeminiApiKey(key)
+            showToast(
+                if (key.isNotBlank()) "API Key de IA Visión guardada" else "API Key eliminada (modo offline activo)"
+            )
+        }
+    }
+
+    fun updatePingConfig(count: Int, timeoutMs: Int) {
+        viewModelScope.launch {
+            settingsStore.updatePingConfig(count, timeoutMs, false)
             showToast("Configuración de Ping guardada")
         }
     }
 
-    fun toggleEditorMode() {
-        stopContinuousPing()
+    // --- Smart Photo Scan & Rack Schematic Generation ---
+
+    fun analyzePhotoUri(uri: Uri) {
+        viewModelScope.launch {
+            transient.update {
+                it.copy(
+                    isAnalyzingPhoto = true,
+                    analysisProgress = RackAnalysisProgress("Cargando imagen...", 0.1f)
+                )
+            }
+            try {
+                val bmp = repo.loadOrientedBitmap(uri, 2048)
+                val key = uiState.value.settings.geminiApiKey
+                val outcome = RackVisionAnalyzer.analyzeRackPhoto(bmp, key) { prog ->
+                    transient.update { it.copy(analysisProgress = prog) }
+                }
+                if (outcome.preparedBitmap !== bmp) {
+                    bmp.recycle()
+                }
+                val bp = outcome.blueprint
+                val rackIdx = uiState.value.racks.size + 1
+                val autoCode = "RACK-${rackIdx.toString().padStart(2, '0')}"
+
+                val summaryMsg = buildString {
+                    append(bp.analysisSummary)
+                    if (!outcome.fallbackReason.isNullOrBlank()) {
+                        append(" (IA falló: ${outcome.fallbackReason}; usando detección local)")
+                    }
+                }
+
+                transient.update {
+                    it.copy(
+                        isAnalyzingPhoto = false,
+                        analysisProgress = null,
+                        blueprintSession = BlueprintSession(
+                            isEditingExisting = false,
+                            editingRackId = null,
+                            initialName = if (bp.suggestedName == "Rack Escaneado") "Rack $rackIdx" else bp.suggestedName,
+                            initialCode = if (bp.suggestedCode == "RACK-01" && rackIdx > 1) autoCode else bp.suggestedCode,
+                            initialLocation = "",
+                            initialNfcTag = "KRAIS-$autoCode",
+                            initialDescription = bp.analysisSummary,
+                            initialUnits = bp.toDraftUnits(),
+                            existingPorts = emptyList(),
+                            existingImagePath = "",
+                            referenceBitmap = outcome.preparedBitmap,
+                            sourceLabel = bp.sourceLabel,
+                            analysisSummary = summaryMsg
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                transient.update { it.copy(isAnalyzingPhoto = false, analysisProgress = null) }
+                showToast("Error al analizar foto: ${e.message}")
+            }
+        }
+    }
+
+    fun reanalyzeActiveDraftWithGemini(newApiKey: String) {
+        val session = uiState.value.blueprintSession ?: return
+        val bmp = session.referenceBitmap ?: return
+        viewModelScope.launch {
+            if (newApiKey.isNotBlank()) {
+                settingsStore.updateGeminiApiKey(newApiKey)
+            }
+            val keyToUse = newApiKey.ifBlank { uiState.value.settings.geminiApiKey }
+            if (keyToUse.isBlank()) {
+                showToast("Ingresa una Gemini API Key para analizar con IA")
+                return@launch
+            }
+            transient.update {
+                it.copy(
+                    isAnalyzingPhoto = true,
+                    analysisProgress = RackAnalysisProgress("Re-analizando con IA Gemini Vision...", 0.5f)
+                )
+            }
+            try {
+                val outcome = RackVisionAnalyzer.analyzeRackPhoto(bmp, keyToUse) { prog ->
+                    transient.update { it.copy(analysisProgress = prog) }
+                }
+                val bp = outcome.blueprint
+                transient.update {
+                    it.copy(
+                        isAnalyzingPhoto = false,
+                        analysisProgress = null,
+                        blueprintSession = session.copy(
+                            initialUnits = bp.toDraftUnits(),
+                            sourceLabel = bp.sourceLabel,
+                            analysisSummary = if (outcome.usedGeminiAi) {
+                                bp.analysisSummary
+                            } else {
+                                "No se pudo conectar a Gemini (${outcome.fallbackReason ?: "error de red"}). Manteniendo detección local."
+                            }
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                transient.update { it.copy(isAnalyzingPhoto = false, analysisProgress = null) }
+                showToast("Error en re-análisis: ${e.message}")
+            }
+        }
+    }
+
+    fun openManualRackBuilder() {
+        val rackIdx = uiState.value.racks.size + 1
+        val code = "RACK-${rackIdx.toString().padStart(2, '0')}"
+        val starter = RackVisionAnalyzer.fallbackDefaultRackUnits().map { u ->
+            BlueprintDraftUnit(
+                id = "u-${UUID.randomUUID().toString().take(8)}",
+                unitType = u.unitType,
+                name = u.name,
+                modelHint = u.modelHint,
+                uHeight = u.uHeight,
+                portCount = u.portCount,
+                sfpCount = u.sfpCount,
+                layout = u.layout,
+                blocks = u.blocks,
+                hasPoe = u.hasPoe
+            )
+        }
         transient.update {
-            val next = !it.isEditorMode
             it.copy(
-                isEditorMode = next,
-                editorTool = if (next) it.editorTool else EditorTool.SELECT,
-                openInspectorSheet = false
+                blueprintSession = BlueprintSession(
+                    isEditingExisting = false,
+                    editingRackId = null,
+                    initialName = "Gabinete Principal",
+                    initialCode = code,
+                    initialLocation = "",
+                    initialNfcTag = "KRAIS-$code",
+                    initialDescription = "",
+                    initialUnits = starter,
+                    existingPorts = emptyList(),
+                    existingImagePath = "",
+                    referenceBitmap = null,
+                    sourceLabel = "Constructor Manual",
+                    analysisSummary = "Personaliza los equipos de tu rack y genera su diseño limpio al instante."
+                )
             )
         }
     }
 
-    fun setEditorTool(tool: EditorTool) {
-        transient.update { it.copy(editorTool = tool) }
-    }
-
-    fun updateMatrixConfig(transform: (MatrixConfig) -> MatrixConfig) {
-        transient.update { it.copy(matrixConfig = transform(it.matrixConfig)) }
-    }
-
-    fun applyMatrixPorts() {
-        val rack = uiState.value.activeRack ?: return
-        val cfg = uiState.value.matrixConfig
-        val slots = MatrixGenerator.computeSlots(cfg)
-        val ts = System.currentTimeMillis()
-        val created = slots.mapIndexed { idx, slot ->
-            PortItem(
-                id = "mtx-${ts}-$idx",
-                rackId = rack.id,
-                label = slot.label,
-                deviceGroup = cfg.deviceGroup.ifBlank { rack.code },
-                type = "rj45",
-                status = "reserved",
-                vlan = cfg.vlan.ifBlank { "10" },
-                vlanName = if (cfg.vlan.isNotBlank()) "VLAN ${cfg.vlan}" else "Sin Asignar",
-                ip = "",
-                mac = "",
-                device = "Disponible / Por asignar",
-                office = "",
-                cable = "",
-                poe = "No",
-                speed = "-",
-                linkedPortId = "",
-                notes = "",
-                x = slot.x,
-                y = slot.y,
-                w = slot.w,
-                h = slot.h
+    fun openEditRackStructure(rack: RackItem) {
+        val drafts = rack.units.sortedBy { it.sortOrder }.map { u ->
+            BlueprintDraftUnit(
+                id = u.id,
+                unitType = u.unitType,
+                name = u.name,
+                modelHint = u.modelHint,
+                uHeight = u.uHeight,
+                portCount = u.portCount,
+                sfpCount = u.sfpCount,
+                layout = u.layout,
+                blocks = u.blocks,
+                hasPoe = u.hasPoe
             )
         }
-        viewModelScope.launch {
-            repo.upsertPorts(created)
-            transient.update { it.copy(editorTool = EditorTool.SELECT) }
-            showToast("${created.size} puertos creados sobre la foto")
-        }
-    }
-
-    fun placePortAt(xPct: Float, yPct: Float) {
-        val rack = uiState.value.activeRack ?: return
-        val num = rack.ports.size + 1
-        val newPort = PortItem(
-            id = "p-${UUID.randomUUID().toString().take(8)}",
-            rackId = rack.id,
-            label = "P${num.toString().padStart(2, '0')}",
-            deviceGroup = rack.code,
-            type = "rj45",
-            status = "active",
-            vlan = "10",
-            vlanName = "Corporativa",
-            ip = "",
-            mac = "",
-            device = "",
-            office = "",
-            cable = "",
-            poe = "No",
-            speed = "1 Gbps",
-            linkedPortId = "",
-            notes = "",
-            x = (xPct - 1.6f).coerceIn(0f, 96f),
-            y = (yPct - 2.2f).coerceIn(0f, 95f),
-            w = 3.2f,
-            h = 4.4f
-        )
-        viewModelScope.launch {
-            repo.upsertPort(newPort)
-            transient.update {
-                it.copy(
-                    selectedPortId = newPort.id,
-                    editorTool = EditorTool.SELECT,
-                    openPortEditorDialog = true
+        transient.update {
+            it.copy(
+                blueprintSession = BlueprintSession(
+                    isEditingExisting = true,
+                    editingRackId = rack.id,
+                    initialName = rack.name,
+                    initialCode = rack.code,
+                    initialLocation = rack.location,
+                    initialNfcTag = rack.nfcTagId,
+                    initialDescription = rack.description,
+                    initialUnits = drafts,
+                    existingPorts = rack.ports,
+                    existingImagePath = rack.imagePath,
+                    referenceBitmap = null,
+                    sourceLabel = rack.blueprintSource,
+                    analysisSummary = "Los puntos ya asignados (IPs, áreas, VLANs) se conservarán al ajustar los equipos."
                 )
-            }
+            )
         }
     }
 
-    fun nudgeSelectedPort(dx: Float, dy: Float, dw: Float, dh: Float) {
-        val port = uiState.value.selectedPort ?: return
-        val nextW = (port.w + dw).coerceIn(1.2f, 40f)
-        val nextH = (port.h + dh).coerceIn(1.5f, 40f)
-        val nextX = (port.x + dx).coerceIn(0f, 100f - nextW)
-        val nextY = (port.y + dy).coerceIn(0f, 100f - nextH)
-        viewModelScope.launch {
-            repo.upsertPort(port.copy(x = nextX, y = nextY, w = nextW, h = nextH))
-        }
+    fun closeBlueprintSession() {
+        transient.update { it.copy(blueprintSession = null) }
     }
 
-    fun openPortEditor(open: Boolean = true) {
-        transient.update { it.copy(openPortEditorDialog = open) }
-    }
-
-    fun savePort(updated: PortItem) {
-        viewModelScope.launch {
-            repo.upsertPort(updated)
-            transient.update { it.copy(openPortEditorDialog = false) }
-            showToast("Puerto ${updated.label} guardado")
-        }
-    }
-
-    fun deleteSelectedPort() {
-        val port = uiState.value.selectedPort ?: return
-        viewModelScope.launch {
-            repo.deletePort(port.id)
-            transient.update {
-                it.copy(
-                    selectedPortId = null,
-                    openInspectorSheet = false,
-                    openPortEditorDialog = false
-                )
-            }
-            showToast("Puerto ${port.label} eliminado")
-        }
-    }
-
-    fun createOrUpdateRack(
-        editingRackId: String?,
+    fun saveBlueprintSession(
         name: String,
         code: String,
         location: String,
         nfcTagId: String,
         description: String,
-        pickedPhotoUri: Uri?,
-        onDone: () -> Unit
+        draftUnits: List<BlueprintDraftUnit>
     ) {
+        val session = uiState.value.blueprintSession ?: return
         viewModelScope.launch {
             try {
-                val existing = uiState.value.racks.firstOrNull { it.id == editingRackId }
-                val targetId = existing?.id ?: "rack-${code.lowercase().replace(Regex("[^a-z0-9]+"), "-")}-${UUID.randomUUID().toString().take(4)}"
-                val imagePath = when {
-                    pickedPhotoUri != null -> repo.saveRackPhotoFromUri(pickedPhotoUri, targetId)
-                    existing != null -> existing.imagePath
-                    else -> {
-                        showToast("Toma una foto o selecciona una imagen del rack")
-                        return@launch
-                    }
+                val targetRackId = session.editingRackId
+                    ?: "rack-${code.lowercase().replace(Regex("[^a-z0-9]+"), "-")}-${UUID.randomUUID().toString().take(4)}"
+
+                val savedPhotoPath = when {
+                    session.referenceBitmap != null -> repo.saveBitmapAsReferencePhoto(session.referenceBitmap, targetRackId)
+                    else -> session.existingImagePath
                 }
 
-                val rack = RackItem(
-                    id = targetId,
-                    name = name.trim(),
-                    code = code.trim(),
-                    location = location.trim().ifBlank { "Sin ubicación" },
-                    description = description.trim(),
-                    nfcTagId = nfcTagId.trim().ifBlank { "KRAIS-${code.trim().uppercase()}" },
-                    imagePath = imagePath,
-                    updatedAt = System.currentTimeMillis()
-                )
-                repo.saveRack(rack)
-                settingsStore.updateActiveRackId(rack.id)
-                if (existing == null) {
-                    transient.update {
-                        it.copy(
-                            isEditorMode = true,
-                            editorTool = EditorTool.MATRIX,
-                            selectedPortId = null,
-                            openInspectorSheet = false
-                        )
-                    }
-                    showToast("Rack creado y guardado. Marca los puertos con Tira Rápida o Tocar Boca.")
-                } else {
-                    showToast("Rack ${rack.code} actualizado")
+                val units = draftUnits.mapIndexed { idx, d ->
+                    RackUnitItem(
+                        id = d.id,
+                        rackId = targetRackId,
+                        sortOrder = idx,
+                        unitType = d.unitType,
+                        name = d.name.trim().ifBlank { RackVisionAnalyzer.defaultUnitCode(d.unitType, idx + 1) },
+                        modelHint = d.modelHint.trim(),
+                        uHeight = d.uHeight.coerceIn(1, 6),
+                        portCount = d.portCount.coerceIn(0, 48),
+                        sfpCount = d.sfpCount.coerceIn(0, 8),
+                        layout = d.layout,
+                        blocks = d.blocks.coerceIn(1, 6),
+                        hasPoe = d.hasPoe
+                    )
                 }
-                onDone()
+
+                val activeMap = draftUnits.associate { it.id to it.activePortNumbers }
+                val specialMap = draftUnits.associate { it.id to it.specialPortLabels }
+                val ports = SchematicLayoutEngine.buildPortsForUnits(
+                    rackId = targetRackId,
+                    units = units,
+                    existingPorts = session.existingPorts,
+                    activeSlotsByUnitId = activeMap,
+                    specialLabelsByUnitId = specialMap
+                )
+
+                val sumU = units.sumOf { it.uHeight }
+                val rack = RackItem(
+                    id = targetRackId,
+                    name = name,
+                    code = code,
+                    location = location,
+                    description = description,
+                    nfcTagId = nfcTagId,
+                    imagePath = savedPhotoPath,
+                    updatedAt = System.currentTimeMillis(),
+                    totalU = maxOf(sumU + 2, 8),
+                    blueprintSource = session.sourceLabel,
+                    units = units,
+                    ports = ports
+                )
+
+                repo.saveRackGraph(rack, units, ports)
+                settingsStore.updateActiveRackId(rack.id)
+                transient.update {
+                    it.copy(
+                        blueprintSession = null,
+                        selectedPortId = null,
+                        openInspectorSheet = false
+                    )
+                }
+                showToast("Plano ${rack.code} generado (${ports.size} puntos ordenados)")
             } catch (e: Exception) {
-                showToast("Error al guardar imagen: ${e.message}")
+                showToast("Error al guardar plano: ${e.message}")
+            }
+        }
+    }
+
+    fun savePort(updated: PortItem, syncLinkedPort: Boolean, advanceNext: Boolean) {
+        val rack = uiState.value.activeRack ?: return
+        viewModelScope.launch {
+            val toSave = mutableListOf(updated)
+            if (syncLinkedPort && updated.linkedPortId.isNotBlank()) {
+                val target = rack.ports.firstOrNull { it.id == updated.linkedPortId }
+                if (target != null) {
+                    toSave += target.copy(
+                        office = updated.office,
+                        wallOutlet = updated.wallOutlet,
+                        device = updated.device,
+                        ip = updated.ip,
+                        vlan = updated.vlan,
+                        vlanName = updated.vlanName,
+                        status = updated.status,
+                        cable = updated.cable,
+                        linkedPortId = updated.id
+                    )
+                }
+            }
+            repo.upsertPorts(toSave)
+            if (advanceNext && rack.ports.size > 1) {
+                val idx = rack.ports.indexOfFirst { it.id == updated.id }
+                val nextIdx = if (idx < 0) 0 else (idx + 1) % rack.ports.size
+                val nextPort = rack.ports[nextIdx]
+                transient.update {
+                    it.copy(
+                        selectedPortId = nextPort.id,
+                        openInspectorSheet = true,
+                        pingResult = null,
+                        pingHistory = emptyList(),
+                        tcpResults = emptyList(),
+                        focusCounter = it.focusCounter + 1
+                    )
+                }
+                showToast("${updated.label} guardado · Siguiente: ${nextPort.label}")
+            } else {
+                showToast("Punto ${updated.label} guardado")
             }
         }
     }
 
     fun deleteRack(rack: RackItem) {
-        if (uiState.value.racks.size <= 1) {
-            showToast("Debe permanecer al menos un rack")
-            return
-        }
         viewModelScope.launch {
             repo.deleteRack(rack)
             val fallback = uiState.value.racks.firstOrNull { it.id != rack.id }
-            if (fallback != null) {
-                settingsStore.updateActiveRackId(fallback.id)
+            settingsStore.updateActiveRackId(fallback?.id ?: "")
+            transient.update {
+                it.copy(
+                    selectedPortId = null,
+                    openInspectorSheet = false
+                )
             }
             showToast("Rack ${rack.code} eliminado")
         }
     }
+
+    fun clearAllRacks() {
+        viewModelScope.launch {
+            repo.clearAllRacks()
+            settingsStore.updateActiveRackId("")
+            transient.update {
+                it.copy(
+                    selectedPortId = null,
+                    openInspectorSheet = false
+                )
+            }
+            showToast("Todos los racks fueron eliminados")
+        }
+    }
+
+    // --- Ping & TCP ---
 
     fun runPingBurst(targetHost: String) {
         val clean = targetHost.trim()
@@ -445,7 +601,7 @@ class RackLensViewModel(application: Application) : AndroidViewModel(application
                     timeoutMs = cfg.pingTimeoutMs,
                     rackId = rack.id,
                     port = port,
-                    allowDemoFallback = cfg.allowDemoPingOnDemoRacks
+                    allowDemoFallback = false
                 )
                 transient.update { state ->
                     val merged = (state.pingHistory + res.samples).takeLast(30)
@@ -482,7 +638,7 @@ class RackLensViewModel(application: Application) : AndroidViewModel(application
                     timeoutMs = cfg.pingTimeoutMs,
                     rackId = rack.id,
                     port = port,
-                    allowDemoFallback = cfg.allowDemoPingOnDemoRacks
+                    allowDemoFallback = false
                 )
                 val sample = res.samples.firstOrNull()?.copy(seq = seq)
                 transient.update { st ->
@@ -563,21 +719,6 @@ class RackLensViewModel(application: Application) : AndroidViewModel(application
             } catch (e: Exception) {
                 showToast("Error al importar: ${e.message}")
             }
-        }
-    }
-
-    fun resetToDemo() {
-        viewModelScope.launch {
-            repo.resetToDemo()
-            settingsStore.updateActiveRackId("rack-mdf-core")
-            transient.update {
-                it.copy(
-                    selectedPortId = null,
-                    openInspectorSheet = false,
-                    openPortEditorDialog = false
-                )
-            }
-            showToast("Racks demo restaurados")
         }
     }
 }
